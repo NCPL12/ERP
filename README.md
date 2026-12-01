@@ -1,5 +1,8 @@
 # Neptune ERP
 
+Latest Cashflow integration: [reports, aging and deployment guide](docs/CASHFLOW-LATEST-20261201.md).
+Review through `features/cashflow-latest-20261201` into `development`.
+
 [ERP wiki](wiki/Home.md) · [Getting started](wiki/Getting-Started.md) · [User workflows](wiki/User-Workflows.md) · [Architecture](wiki/Architecture.md)
 
 [Draft release notes](RELEASE_NOTES.md)
