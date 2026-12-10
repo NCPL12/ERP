@@ -394,7 +394,7 @@ public class PurchaseController {
 				}
 			}
 		}
-	
+
 		String poNumber = map.get("poNumber");
 		String vendorAddressId = map.get("vendorAddressId");
 

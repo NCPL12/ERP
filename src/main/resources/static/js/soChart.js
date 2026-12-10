@@ -101,7 +101,7 @@ function drawSoChart(result){
         title.fontSize = 20;
         title.fontWeight = "600";
         title.marginBottom = 20;
-														 
+
 
         // Add data - USE RAW NUMBERS, NOT FORMATTED STRINGS
         chart.data = [

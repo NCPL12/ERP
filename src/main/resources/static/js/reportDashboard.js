@@ -954,7 +954,7 @@ $(document).on("click",".pendingSalesView",function(){
 		error : function(e) {
 			console.log(e);
 		}  
-	  }).always(function(){ $btn.prop("disabled", false); }); 	
+	  }).always(function(){ $btn.prop("disabled", false); });
 	
 	
 })
@@ -1074,7 +1074,7 @@ $(document).on("click",".projectSalesView",function(){
 		error : function(e) {
 			console.log(e);
 		}  
-	  }).always(function(){ $btn.prop("disabled", false); }); 	
+	  }).always(function(){ $btn.prop("disabled", false); });
 	
 	
 })
@@ -1179,7 +1179,7 @@ $(document).on("click",".salesItemWithoutDesignView",function(){
 		error : function(e) {
 			console.log(e);
 		}  
-	  }).always(function(){ $btn.prop("disabled", false); }); 	
+	  }).always(function(){ $btn.prop("disabled", false); });
 	
 	
 })
@@ -1299,7 +1299,7 @@ $(document).on("click",".salesItemWithDesignView",function(){
 		error : function(e) {
 			console.log(e);
 		}  
-	  }).always(function(){ $btn.prop("disabled", false); }); 	
+	  }).always(function(){ $btn.prop("disabled", false); });
 	
 	
 })
@@ -1407,7 +1407,7 @@ $(document).on("click",".pendingPurchaseView",function(){
 		error : function(e) {
 			console.log(e);
 		}  	
-	}).always(function(){ $btn.prop("disabled", false); });  
+	}).always(function(){ $btn.prop("disabled", false); });
 })
 
 function getPartialRecordOfPendingSalesList(){
