@@ -844,6 +844,7 @@ $(document).on("click",".pendingSalesView",function(){
 	 
 	var soId = this.id;
 	var className = "so";
+	var $btn = $(this).prop("disabled", true);
 	$.ajax({
 	    Type:'GET',
 	    url : api.SALES_LIST_BY_SOID+"?id="+soId+"&&className="+className,
@@ -953,7 +954,7 @@ $(document).on("click",".pendingSalesView",function(){
 		error : function(e) {
 			console.log(e);
 		}  
-	  }); 	
+	  }).always(function(){ $btn.prop("disabled", false); }); 	
 	
 	
 })
@@ -963,6 +964,7 @@ $(document).on("click",".projectSalesView",function(){
 	
 	var soId = this.id;
 	var className = "so";
+	var $btn = $(this).prop("disabled", true);
 	$.ajax({
 	    Type:'GET',
 	    url : api.SALES_LIST_BY_SOID+"?id="+soId+"&&className="+className,
@@ -1072,7 +1074,7 @@ $(document).on("click",".projectSalesView",function(){
 		error : function(e) {
 			console.log(e);
 		}  
-	  }); 	
+	  }).always(function(){ $btn.prop("disabled", false); }); 	
 	
 	
 })
@@ -1082,6 +1084,7 @@ $(document).on("click",".salesItemWithoutDesignView",function(){
 	 
 	var soId = this.id;
 	var className = "so";
+	var $btn = $(this).prop("disabled", true);
 	$.ajax({
 	    Type:'GET',
 	    url : api.SALES_LIST_BY_SOID+"?id="+soId+"&&className="+className,
@@ -1176,7 +1179,7 @@ $(document).on("click",".salesItemWithoutDesignView",function(){
 		error : function(e) {
 			console.log(e);
 		}  
-	  }); 	
+	  }).always(function(){ $btn.prop("disabled", false); }); 	
 	
 	
 })
@@ -1186,6 +1189,7 @@ $(document).on("click",".salesItemWithDesignView",function(){
 	 
 	var soId = this.id;
 	var className = "so";
+	var $btn = $(this).prop("disabled", true);
 	$.ajax({
 	    Type:'GET',
 	    url : api.SALES_LIST_BY_SOID+"?id="+soId+"&&className="+className,
@@ -1295,7 +1299,7 @@ $(document).on("click",".salesItemWithDesignView",function(){
 		error : function(e) {
 			console.log(e);
 		}  
-	  }); 	
+	  }).always(function(){ $btn.prop("disabled", false); }); 	
 	
 	
 })
@@ -1304,6 +1308,7 @@ $(document).on("click",".pendingPurchaseView",function(){
 	var className="po";
 	var poNumber = this.id;
 	//Sending class name to differentiate between api called in grn and po..
+	var $btn = $(this).prop("disabled", true);
 	$.ajax({
 		type:'GET',
 		url : api.PURCHASE_LIST_BY_POID  + "?id="+poNumber+ "&&className="+className,
@@ -1402,7 +1407,7 @@ $(document).on("click",".pendingPurchaseView",function(){
 		error : function(e) {
 			console.log(e);
 		}  	
-	});  
+	}).always(function(){ $btn.prop("disabled", false); });  
 })
 
 function getPartialRecordOfPendingSalesList(){

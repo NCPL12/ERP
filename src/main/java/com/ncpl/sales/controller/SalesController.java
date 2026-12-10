@@ -381,6 +381,8 @@ public class SalesController {
 	SOUploadService excelProcessingService;
 	@Autowired
 	DesignUploadService designUploadService;
+	@Autowired
+	com.ncpl.sales.repository.FormDraftRepo formDraftRepo;
 
 	@GetMapping("/welcome")
 
@@ -441,7 +443,10 @@ public class SalesController {
 
 	@PostMapping("/add/salesOrder")
 	public String saveSalesOrder(@ModelAttribute @Valid SalesOrder salesOrder, Errors errors, HttpServletRequest req, @RequestParam("party") String partyId,
-			@RequestParam(value = "clientPoFile", required = false) MultipartFile clientPoFile)
+			@RequestParam(value = "clientPoFile", required = false) MultipartFile clientPoFile,
+			@RequestParam(value = "draftId", required = false) Long draftId,
+			@RequestParam(value = "amountDiscrepancyAck", defaultValue = "false") boolean amountDiscrepancyAck,
+			@RequestParam(value = "paymentTerms", required = false) String paymentTermsJson)
 			throws Exception {
 
 		System.out.println("Party ID from request: " + partyId);
@@ -482,6 +487,19 @@ public class SalesController {
 				throw new IllegalArgumentException("Client PO file must be a PDF");
 			}
 		}
+		SOUploadService.PdfCheck amountCheck = new SOUploadService.PdfCheck();
+		if (hasNewPdf && salesOrder.getParty() != null) {
+			// PO number and party must match the PDF text; an amount difference is allowed only when the user
+			// saw both values in the popup and chose to proceed (amountDiscrepancyAck).
+			List<String> pdfErrors = SOUploadService.verifyAgainstPdf(clientPoFile, salesOrder.getClientPoNumber(),
+					salesOrder.getParty().getPartyName(), salesOrder.getTotal(), salesOrder.getGrandTotal(), amountCheck);
+			if (amountCheck.amountMismatch && !amountDiscrepancyAck) {
+				pdfErrors.add(SOUploadService.amountMessage(salesOrder.getTotal(), salesOrder.getGrandTotal()));
+			}
+			if (!pdfErrors.isEmpty()) {
+				throw new IllegalArgumentException(String.join(" ", pdfErrors));
+			}
+		}
 		String soIdForCheck = salesOrder.getId();
 		boolean isNewSo = soIdForCheck == null || soIdForCheck.isEmpty();
 		// Only new SOs need the PDF; SOs created before this rule have none and must stay editable.
@@ -489,13 +507,54 @@ public class SalesController {
 			throw new IllegalArgumentException("Client PO PDF is required unless the Client PO is Non Billable");
 		}
 
-		SalesOrder savedSo = salesService.savesales(salesOrder, partyId);
+		// payment terms (stage % total 100, period, PDC) are required; checked before anything is saved
+		com.ncpl.sales.model.SalesOrderPaymentTerm paymentTerms = salesService.parsePaymentTerms(paymentTermsJson);
+		String duplicate = salesService.duplicateClientPoError(salesOrder.getClientPoNumber(), soIdForCheck);
+		if (duplicate != null) {
+			throw new IllegalArgumentException(duplicate);
+		}
+
+		if (!isNewSo && salesService.changedSinceOpened(soIdForCheck, req.getParameter("openedState"),
+				salesOrder.getItems() == null ? java.util.Collections.<String>emptyList()
+						: salesOrder.getItems().stream().map(i -> i.getId()).collect(java.util.stream.Collectors.toList()))) {
+			throw new IllegalArgumentException(com.ncpl.sales.util.OpenedState.MESSAGE);
+		}
+
+		// A draft can be submitted once: claim it, save the order, then remove it.
+		// An edit draft too: submitting it twice would add its new rows twice.
+		boolean fromDraft = draftId != null;
+		if (fromDraft && !formDraftRepo.claimForSubmit(draftId, req.getUserPrincipal().getName(), DraftController.SO)) {
+			throw new IllegalArgumentException("This draft was already submitted or deleted. Check the Sales List.");
+		}
+		SalesOrder savedSo;
+		try {
+			savedSo = salesService.savesales(salesOrder, partyId);
+			salesService.savePaymentTerms(savedSo, paymentTerms);
+		} catch (Exception e) {
+			if (fromDraft) {
+				formDraftRepo.release(draftId);
+			}
+			throw e;
+		}
+		if (fromDraft) {
+			formDraftRepo.deleteById(draftId);
+		}
 		if (hasNewPdf) {
 			salesService.storeFile(clientPoFile, savedSo.getId());
+		}
+		if (amountCheck.amountMismatch && amountDiscrepancyAck) {
+			salesService.sendAmountDiscrepancyMail(savedSo, amountCheck.pdfAmount);
 		}
 
 		return "redirect:/salesList";
 
+	}
+
+	/** Payment terms of one SO, for the edit screen. */
+	@GetMapping("/api/salesOrder/{soId}/payment-terms")
+	@ResponseBody
+	public java.util.Map<String, Object> paymentTerms(@PathVariable("soId") String soId) {
+		return salesService.getPaymentTerms(soId);
 	}
 
 	@GetMapping("/salesList")
@@ -522,6 +581,12 @@ public class SalesController {
 		return "goodsReceiptNote";
 	}
 
+	@GetMapping("/my-drafts")
+	public String myDrafts(Model model) {
+		model.addAttribute("pageHeader", "My Drafts");
+		return "myDrafts";
+	}
+
 	@GetMapping("/new_salesOrder")
 	public String newSalesOrder(Model model) throws JsonProcessingException {
 		model.addAttribute("salesOrder", new SalesOrder());
@@ -545,6 +610,7 @@ public class SalesController {
 	public String editSalesOrder(@PathVariable("id") String salesOrderId, Model model) throws JsonProcessingException {
 		Optional<SalesOrder> salesOrderOpt = salesService.getSalesOrderById(salesOrderId);
 		SalesOrder salesOrder = salesOrderOpt.get();
+		model.addAttribute("openedState", salesService.openedState(salesOrder));
 
 		Party party = salesOrder.getParty();
 
@@ -1748,6 +1814,29 @@ public class SalesController {
 		return "redirect:/sales_report";
 	}
 
+	/** Force-send only the typed PO numbers (comma/space separated): the ERP version overwrites Tally. */
+	@PreAuthorize("hasAuthority('PURCHASE_EDIT')")
+	@PostMapping("/po_list/tally/import-by-number")
+	public String importPurchaseOrdersToTallyByNumber(@RequestParam("poNumbers") String poNumbers,
+			RedirectAttributes redirectAttributes) {
+		try {
+			List<PurchaseOrder> orders = new ArrayList<>();
+			List<String> missing = new ArrayList<>();
+			for (String number : poNumbers.trim().split("[\\s,;]+")) {
+				if (number.isEmpty()) continue;
+				Optional<PurchaseOrder> po = purchaseRepo.findById(number);
+				if (po.isPresent()) orders.add(po.get()); else missing.add(number);
+			}
+			if (!missing.isEmpty()) throw new IllegalArgumentException("PO not found in ERP: " + String.join(", ", missing) + ". Nothing was sent.");
+			if (orders.isEmpty()) throw new IllegalArgumentException("Enter at least one PO number.");
+			redirectAttributes.addFlashAttribute("tallyPoImportResult", tallyPurchaseOrderService.forceExport(orders));
+		} catch (Exception error) {
+			log.error("Unable to export ERP purchase orders to Tally", error);
+			redirectAttributes.addFlashAttribute("tallyPoImportError", error.getMessage());
+		}
+		return "redirect:/sales_report";
+	}
+
     @PreAuthorize("hasAuthority('PURCHASE_EDIT')")
     @PostMapping("/po_list/tally/review/accept")
     public String acceptTallyPurchaseOrderVersion(@RequestParam("poNumber") String poNumber, RedirectAttributes redirectAttributes) {
@@ -2750,13 +2839,53 @@ public class SalesController {
 			 return new ModelAndView(new SalesOrderDownloadExcel(), "salesData", salesData);
 			
 		 }
+	    /** Pre-save check used by the SO screen: PO number, party and amount must match the PDF text. */
+	    @PostMapping("/api/clientPo/verify")
+	    public ResponseEntity<java.util.Map<String, Object>> verifyClientPoPdf(@RequestParam("file") MultipartFile file,
+	    		@RequestParam("poNumber") String poNumber, @RequestParam("partyId") String partyId,
+	    		@RequestParam("total") double total, @RequestParam("grandTotal") double grandTotal,
+	    		@RequestParam(value = "soId", required = false) String soId) {
+	    	java.util.Map<String, Object> body = new java.util.HashMap<>();
+	    	Party party = partyService.getPartyById(partyId);
+	    	if (party == null) {
+	    		body.put("errors", Arrays.asList("Party is invalid."));
+	    		return ResponseEntity.badRequest().body(body);
+	    	}
+	    	// reported here too, so the screen keeps what was typed
+	    	String duplicate = salesService.duplicateClientPoError(poNumber, soId);
+	    	if (duplicate != null) {
+	    		body.put("errors", Arrays.asList(duplicate));
+	    		return ResponseEntity.ok(body);
+	    	}
+	    	// errors = anything that blocks; discrepancy = only the amount differs, user may choose to proceed
+	    	SOUploadService.PdfCheck check = new SOUploadService.PdfCheck();
+	    	body.put("errors", SOUploadService.verifyAgainstPdf(file, poNumber, party.getPartyName(), total, grandTotal, check));
+	    	if (check.amountMismatch) {
+	    		java.util.Map<String, Object> d = new java.util.HashMap<>();
+	    		d.put("pdfAmount", check.pdfAmount);
+	    		d.put("soTotal", total);
+	    		d.put("soGrandTotal", grandTotal);
+	    		body.put("discrepancy", d);
+	    	}
+	    	return ResponseEntity.ok(body);
+	    }
+
+	/** Asked by the edit screen before it submits, so a refusal does not lose what was typed. */
+	@PostMapping("/api/salesOrder/changed")
+	public ResponseEntity<List<String>> salesOrderChanged(@RequestParam("id") String soId,
+			@RequestParam("openedState") String opened, @RequestParam(value = "itemIds", defaultValue = "") String itemIds) {
+		return ResponseEntity.ok(salesService.changedSinceOpened(soId, opened, Arrays.asList(itemIds.split(",")))
+				? Arrays.asList(com.ncpl.sales.util.OpenedState.MESSAGE) : Arrays.<String>asList());
+	}
+
 	    @PostMapping("/api/sales/upload")
-	    public ResponseEntity<?> uploadExcel(@RequestParam("file") MultipartFile file) throws Exception {
+	    public ResponseEntity<?> uploadExcel(@RequestParam("file") MultipartFile file,
+	    		@RequestParam(value = "clientPoPdf", required = false) MultipartFile clientPoPdf) throws Exception {
 	    	 if (file.isEmpty()) {
 	             return ResponseEntity.badRequest().body("Please upload a file.");
 	         }
 
-	         List<String> errors = excelProcessingService.parseExcelFile(file);
+	         List<String> errors = excelProcessingService.parseExcelFile(file, clientPoPdf);
 
 	         if (!errors.isEmpty()) {
 	             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errors);

@@ -18,6 +18,7 @@ var role = ${role};
 var user = ${user};
 var pageContext = '${pageContext.request.contextPath}';
 var canEditSalesOrder = ${canEditSalesOrder};
+var lockAllButtons = true;
 </script> 
 
 <script src="<c:url value="/resources/js/dashboard.js" />"></script>
@@ -199,11 +200,21 @@ var canEditSalesOrder = ${canEditSalesOrder};
 							</button>
 							
 						</div>
-				<form id="uploadForm" style="padding: 5px; " enctype="multipart/form-data">
-					<input type="file" name="file" id="file"  accept=".xlsx, .xls" required>
-					<button type="submit" class="btn btn-primary btn-sm" >Upload</button>
+				<form id="uploadForm" style="padding: 15px 20px;" enctype="multipart/form-data">
+					<div class="form-group mb-3">
+						<label for="file" class="d-block mb-1">Sales Order Excel <span style="color:red">*</span></label>
+						<input type="file" name="file" id="file" class="d-block w-100" accept=".xlsx, .xls" required>
+					</div>
+					<div class="form-group mb-3">
+						<label for="soClientPoPdf" class="d-block mb-1">Client PO PDF <span style="color:red">*</span>
+							<small class="text-muted">(not required for Non Billable)</small></label>
+						<input type="file" name="clientPoPdf" id="soClientPoPdf" class="d-block w-100" accept=".pdf,application/pdf">
+					</div>
+					<div class="text-center">
+						<button type="submit" class="btn btn-primary btn-sm">Upload</button>
+					</div>
 				</form>
-				<div id="response"></div>
+				<div id="response" style="padding: 0 20px 10px;"></div>
 				
 				<%-- <h1>Upload Sales Order Excel</h1>
     <form id="uploadForm" enctype="multipart/form-data">

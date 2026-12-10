@@ -57,7 +57,8 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter{
 		         new AntPathRequestMatcher("/api/make/delete", "POST"),
 		         new AntPathRequestMatcher("/api/add/stock", "POST"),
 		         new AntPathRequestMatcher("/api/update_po_archive", "POST"),
-		         new AntPathRequestMatcher("/api/update_po_unarchive", "POST")));
+		         new AntPathRequestMatcher("/api/update_po_unarchive", "POST"),
+		         new AntPathRequestMatcher("/api/draft/**", "POST")));
 		 // The persistent navigation shell embeds pages from this application only.
 		 http.headers().frameOptions().sameOrigin();
 		 http
@@ -100,6 +101,13 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter{
 		 .antMatchers("/partyList/**").hasAuthority("PARTY_VIEW")
 		 .antMatchers("/party", "/add/party", "/add/party#").hasAuthority("PARTY_EDIT")
 		 .antMatchers("/new_salesOrder", "/new_salesOrder/**", "/edit_salesOrder/**").hasAuthority("SALES_ORDER_EDIT")
+		 .antMatchers("/api/draft").hasAnyAuthority("SALES_ORDER_EDIT", "PURCHASE_EDIT", "GRN_EDIT", "DELIVERY_CHALLAN_EDIT")
+		 .antMatchers("/api/draft/so/**").hasAuthority("SALES_ORDER_EDIT")
+		 .antMatchers("/api/draft/po/**").hasAuthority("PURCHASE_EDIT")
+		 .antMatchers("/api/draft/grn/**").hasAuthority("GRN_EDIT")
+		 .antMatchers("/api/draft/dc/**").hasAuthority("DELIVERY_CHALLAN_EDIT")
+		 .antMatchers("/api/draft/**").denyAll()
+		 .antMatchers("/my-drafts/**").hasAnyAuthority("SALES_ORDER_EDIT", "PURCHASE_EDIT", "GRN_EDIT", "DELIVERY_CHALLAN_EDIT")
 		 .antMatchers("/salesList", "/salesList/**", "/soChart", "/soChart/**").hasAuthority("SALES_ORDER_VIEW")
 		 .antMatchers("/deliveryChallan", "/deliveryChallan/**").hasAuthority("DELIVERY_CHALLAN_EDIT")
 		 .antMatchers("/dcList", "/dcList/**", "/dc/details/**").hasAuthority("DELIVERY_CHALLAN_VIEW")

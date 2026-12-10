@@ -2,8 +2,8 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta name="cashflow-base" th:content="@{/cashflow-analyzer}" />
-    <meta name="csrf-token" th:content="${_csrf?.token}" />
-    <meta name="csrf-header" th:content="${_csrf?.headerName}" />
+    <meta name="csrf-token" th:content="${_csrf.token}" />
+    <meta name="csrf-header" th:content="${_csrf.headerName}" />
     <script th:src="@{/cashflow-analyzer/js/module-paths.js}"></script>
     <meta charset="UTF-8">
     <title>Aging Analysis Modal</title>
@@ -215,7 +215,7 @@
         }
     </style>
     <script>document.documentElement.setAttribute('data-theme',localStorage.getItem('neptuneColorTheme')||((window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'));</script>
-    <link rel="stylesheet" th:href="@{/cashflow-analyzer/css/app-theme.css?v=20260825-table-alignment}">
+    <link rel="stylesheet" th:href="@{/cashflow-analyzer/css/app-theme.css?v=20261119-aging-contrast}">
 </head>
 <body>
     <div th:fragment="modal">
@@ -225,7 +225,7 @@
                 <div class="modal-header" style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: white; border: none;">
                     <div>
                         <h5 class="modal-title mb-0">AGING ANALYSIS</h5>
-                        <small class="text-white-50">Track Overdue Receivables & Payables</small>
+                        <small class="text-white-50">Reconcile receivables and payables to the overview tiles</small>
                     </div>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -247,15 +247,12 @@
 
                     <div class="page-header">
                         <h4>⏰ Aging Analysis</h4>
-                        <p class="mb-0 text-muted">Track overdue receivables and payables by aging buckets</p>
+                        <p class="mb-0 text-muted">Current and overdue balances, with retention shown separately</p>
                     </div>
 
                     <!-- Summary Cards -->
                     <div class="summary-cards">
-                        <div class="summary-card" style="border-left: 4px solid #10b981;">
-                            <div class="amount" style="color: #10b981;" id="currentAmount">₹0</div>
-                            <div class="label">Current (Not Due)</div>
-                        </div>
+
                         <div class="summary-card" style="border-left: 4px solid #f59e0b;">
                             <div class="amount" style="color: #f59e0b;" id="days030Amount">₹0</div>
                             <div class="label">0-30 Days</div>
@@ -268,12 +265,18 @@
                             <div class="amount" style="color: #ef4444;" id="days6190Amount">₹0</div>
                             <div class="label">61-90 Days</div>
                         </div>
-                        <div class="summary-card" style="border-left: 4px solid #dc2626;">
-                            <div class="amount" style="color: #dc2626;" id="days90plusAmount">₹0</div>
-                            <div class="label">90+ Days</div>
-                        </div>
+<span id="days90plusAmount" hidden></span>
+                        <div class="summary-card" style="border-left:4px solid #dc2626;"><div class="amount" id="agingRange3">0</div><div class="label">91-120 Days</div></div>
+                        <div class="summary-card" style="border-left:4px solid #dc2626;"><div class="amount" id="agingRange4">0</div><div class="label">121-150 Days</div></div>
+                        <div class="summary-card" style="border-left:4px solid #dc2626;"><div class="amount" id="agingRange5">0</div><div class="label">151-180 Days</div></div>
+                        <div class="summary-card" style="border-left:4px solid #dc2626;"><div class="amount" id="agingRange6">0</div><div class="label">181-360 Days</div></div>
+                        <div class="summary-card" style="border-left:4px solid #dc2626;"><div class="amount" id="agingRange7">0</div><div class="label">361-720 Days</div></div>
+                        <div class="summary-card" style="border-left:4px solid #dc2626;"><div class="amount" id="agingRange8">0</div><div class="label">721-1200 Days</div></div>
+                        <div class="summary-card" style="border-left:4px solid #dc2626;"><div class="amount" id="agingRange9">0</div><div class="label">Above 1200 Days</div></div>
+
                     </div>
 
+                    <div id="agingReconciliation" class="aging-reconciliation mb-3" aria-live="polite"></div>
                     <!-- Charts -->
                     <div class="dashboard-container">
                         <div class="aging-card">
@@ -300,7 +303,12 @@
                             </button>
                         </div>
                         <div class="table-responsive">
-                            <table class="table table-striped table-hover">
+                            <label class="mb-3 d-block">Aging population
+ <select id="agingPartyType" class="form-select w-auto d-inline-block ms-2" aria-label="Aging population">
+ <option value="receivables">Customers / receivables</option><option value="payables">Vendors / payables</option>
+ </select></label>
+ <ul class="nav nav-pills aging-bucket-tabs mb-3" id="agingBucketTabs"></ul>
+ <table class="table table-striped table-hover">
                                 <thead>
                                     <tr>
                                         <th>Name</th>
@@ -334,9 +342,14 @@
             let filtersInitialized = false;
             let agingDetails = [];
             let currentBucketFilter = 'ALL';
+            const agingEscape=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch]));
+            let lastAgingData = null;
+            const agingPartyType = () => document.getElementById('agingPartyType')?.value || 'receivables';
+            function bindPartySelector(){document.getElementById('agingPartyType')?.addEventListener('change',()=>renderAgingAnalysis(lastAgingData));}
+            if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bindPartySelector);else bindPartySelector();
 
             function buildFilterQuery(filters) {
-                const params = new URLSearchParams();
+                const params = new URLSearchParams({type:agingPartyType()});
                 if (filters && filters.fromDate) {
                     params.append('fromDate', filters.fromDate);
                 }
@@ -378,7 +391,7 @@
                     const url = URL.createObjectURL(blob);
                     const link = document.createElement('a');
                     link.href = url;
-                    link.download = 'Aging-Analysis-Report.xlsx';
+                    link.download = agingPartyType()==='payables'?'Vendor-Payables-Aging.xlsx':'Customer-Receivables-Aging.xlsx';
                     document.body.appendChild(link);
                     link.click();
                     document.body.removeChild(link);
@@ -479,10 +492,11 @@
             window.reloadAgingData = fetchAgingData;
 
             function renderAgingAnalysis(data) {
+                lastAgingData=data;
+                renderTileReconciliation(data);
                 console.log('Rendering aging analysis with data:', data);
 
                 if (!data) {
-                    document.getElementById('currentAmount').textContent = formatCurrency(0);
                     document.getElementById('days030Amount').textContent = formatCurrency(0);
                     document.getElementById('days3160Amount').textContent = formatCurrency(0);
                     document.getElementById('days6190Amount').textContent = formatCurrency(0);
@@ -498,14 +512,16 @@
 
                 const receivables = data.receivables || {};
                 const payables = data.payables || {};
-
-                document.getElementById('currentAmount').textContent = formatCurrency(Number(receivables.current || 0));
-                document.getElementById('days030Amount').textContent = formatCurrency(Number(receivables.days030 || 0));
-                document.getElementById('days3160Amount').textContent = formatCurrency(Number(receivables.days3160 || 0));
-                document.getElementById('days6190Amount').textContent = formatCurrency(Number(receivables.days6190 || 0));
-                document.getElementById('days90plusAmount').textContent = formatCurrency(Number(receivables.days90plus || 0));
+                const selectedBuckets=agingPartyType()==='payables'?payables:receivables;
+                document.getElementById('days030Amount').textContent = formatCurrency(Number(selectedBuckets.days030 || 0));
+                document.getElementById('days3160Amount').textContent = formatCurrency(Number(selectedBuckets.days3160 || 0));
+                document.getElementById('days6190Amount').textContent = formatCurrency(Number(selectedBuckets.days6190 || 0));
+                document.getElementById('days90plusAmount').textContent = formatCurrency(Number(selectedBuckets.days90plus || 0));
+                const selectedRanges=agingPartyType()==='payables'?(data.payableRanges||[]):(data.receivableRanges||[]);
+                for(let i=3;i<10;i++){const card=document.getElementById('agingRange'+i);if(card)card.textContent=formatCurrency(Number(selectedRanges[i]?.amount||0));}
 
                 renderReceivablesChart({
+                    ranges: data.receivableRanges || [],
                     current: Number(receivables.current || 0),
                     days030: Number(receivables.days030 || 0),
                     days3160: Number(receivables.days3160 || 0),
@@ -513,6 +529,7 @@
                     days90plus: Number(receivables.days90plus || 0)
                 });
                 renderPayablesChart({
+                    ranges: data.payableRanges || [],
                     current: Number(payables.current || 0),
                     days030: Number(payables.days030 || 0),
                     days3160: Number(payables.days3160 || 0),
@@ -520,9 +537,20 @@
                     days90plus: Number(payables.days90plus || 0)
                 });
 
-                agingDetails = Array.isArray(data.details) ? data.details : [];
+                agingDetails = agingPartyType()==='payables' ? [...(data.payableDetails || []), ...(data.payableRetentionDetails || [])] : [...(data.details || []), ...(data.receivableRetentionDetails || [])];
                 currentBucketFilter = 'ALL';
+                renderBucketTabs(data);
                 renderAgingTable(agingDetails, currentBucketFilter);
+            }
+
+            function renderTileReconciliation(data) {
+                const host=document.getElementById('agingReconciliation');if(!host)return;
+                const r=data && (agingPartyType()==='payables'?data.payableReconciliation:data.receivableReconciliation);
+                if(!r){host.textContent='No reconciliation data available.';return;}
+                const money=value=>'₹'+Number(value||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+                const values=[ ['0-30 Days',r.days030],['31+ Days',r.olderThan30],['Undated normal balances',r.undated],['Retention (separate)',r.retention],['Selected view total',r.selectedTotal],['Outside selected due-date filters',r.excludedByFilter],['Main tile — same snapshot',r.mainTileTotal]];
+                host.innerHTML='<strong>'+ (agingPartyType()==='payables'?'Payables':'Receivables')+' reconciliation</strong><div class="d-flex flex-wrap gap-4 mt-2">'+values.map(([label,value])=>'<div><small class="d-block">'+label+'</small><strong>'+money(value)+'</strong></div>').join('')+'</div><small class="d-block mt-2">0-30 includes not-yet-due bills. Aging buckets + undated + retention = selected total. Selected total + amounts outside filters = main tile. Charts exclude retention and undated balances.</small>';
+                const gstNote=document.createElement('small');gstNote.className='d-block mt-2';gstNote.textContent=data.gstLookupStatus||'';host.appendChild(gstNote);
             }
 
             function renderReceivablesChart(data) {
@@ -534,17 +562,11 @@
                 charts.receivables = new Chart(ctxActual, {
                     type: 'bar',
                     data: {
-                        labels: ['Current', '0-30 Days', '31-60 Days', '61-90 Days', '90+ Days'],
+                        labels: (data.ranges || []).map(r=>r.label),
                         datasets: [{
                             label: 'Amount (₹)',
-                            data: [data.current, data.days030, data.days3160, data.days6190, data.days90plus],
-                            backgroundColor: [
-                                'rgba(16, 185, 129, 0.8)',
-                                'rgba(245, 158, 11, 0.8)',
-                                'rgba(249, 115, 22, 0.8)',
-                                'rgba(239, 68, 68, 0.8)',
-                                'rgba(220, 38, 38, 0.8)'
-                            ],
+                            data: (data.ranges || []).map(r=>Number(r.amount||0)),
+                            backgroundColor: ['#10b981','#f5b942','#f59e0b','#f97316','#ef6844','#ef4444','#dc2626','#c51f36','#aa1b50','#8b1e65','#631879'],
                             borderRadius: 8,
                             borderWidth: 0
                         }]
@@ -585,16 +607,10 @@
                 charts.payables = new Chart(ctxActual, {
                     type: 'doughnut',
                     data: {
-                        labels: ['Current', '0-30 Days', '31-60 Days', '61-90 Days', '90+ Days'],
+                        labels: (data.ranges || []).map(r=>r.label),
                         datasets: [{
-                            data: [data.current, data.days030, data.days3160, data.days6190, data.days90plus],
-                            backgroundColor: [
-                                'rgba(16, 185, 129, 0.8)',
-                                'rgba(245, 158, 11, 0.8)',
-                                'rgba(249, 115, 22, 0.8)',
-                                'rgba(239, 68, 68, 0.8)',
-                                'rgba(220, 38, 38, 0.8)'
-                            ],
+                            data: (data.ranges || []).map(r=>Number(r.amount||0)),
+                            backgroundColor: ['#10b981','#f5b942','#f59e0b','#f97316','#ef6844','#ef4444','#dc2626','#c51f36','#aa1b50','#8b1e65','#631879'],
                             borderWidth: 2,
                             borderColor: '#fff'
                         }]
@@ -611,6 +627,33 @@
                             }
                         }
                     }
+                });
+            }
+
+            function renderBucketTabs(data) {
+                const container = document.getElementById('agingBucketTabs');
+                if (!container) return;
+                const rangesSource = (data && (agingPartyType()==='payables'?data.payableRanges:data.receivableRanges)) || [];
+                const labels = ['ALL', 'Undated', 'Retention'];
+                rangesSource.forEach(range => {
+                    if (!labels.includes(range.label)) {
+                        labels.push(range.label);
+                    }
+                });
+                container.innerHTML = '';
+                labels.forEach(label => {
+                    const li = document.createElement('li');
+                    li.className = 'nav-item';
+                    li.innerHTML = `<button type="button" class="nav-link ${label === currentBucketFilter ? 'active' : ''}" data-label="${label}">${label === 'ALL' ? 'All balances' : label}</button>`;
+                    container.appendChild(li);
+                });
+                container.querySelectorAll('.nav-link').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        currentBucketFilter = btn.getAttribute('data-label');
+                        container.querySelectorAll('.nav-link').forEach(link => link.classList.remove('active'));
+                        btn.classList.add('active');
+                        renderAgingTable(agingDetails, currentBucketFilter);
+                    });
                 });
             }
 
@@ -641,12 +684,12 @@
                     }
 
                     row.innerHTML = `
-                        <td><strong>${item.name}</strong></td>
-                        <td>${item.invoice || 'N/A'}</td>
-                        <td>${item.dueDate}</td>
+                        <td><strong>${agingEscape(item.name)}</strong><small class="d-block">${agingEscape(item.gstNumber || item.gstStatus || "")}</small></td>
+                        <td>${agingEscape(item.invoice || '—')}</td>
+                        <td>${agingEscape(item.dueDate || 'Undated')}</td>
                         <td><strong>₹${parseFloat(item.amount).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong></td>
-                        <td>${item.daysOverdue >= 0 ? item.daysOverdue + ' days' : 'Not due'}</td>
-                        <td><span class="badge ${badgeClass}">${item.bucket}</span></td>
+                        <td>${!item.dueDate ? '—' : item.daysOverdue <= 0 ? (item.daysOverdue === 0 ? 'Due today' : 'Not due') : item.daysOverdue + ' days'}</td>
+                        <td><span class="badge ${badgeClass}">${agingEscape(item.bucket)}</span></td>
                     `;
                     tbody.appendChild(row);
                 });

@@ -132,6 +132,86 @@ public class SalesService {
 	PurchaseRepo purchaseRepo;
 	@Autowired
 	EmailService emailService;
+
+	@Autowired
+	com.ncpl.sales.repository.SalesOrderPaymentTermRepo paymentTermRepo;
+
+	private static final java.util.List<Integer> PAYMENT_PERIODS = java.util.Arrays.asList(15, 30, 45, 60, 90, 100);
+
+	/** Parses and validates the payment-terms JSON posted by the SO screen: seven stage % that total 100, a period, PDC. */
+	public com.ncpl.sales.model.SalesOrderPaymentTerm parsePaymentTerms(String json) {
+		if (json == null || json.trim().isEmpty()) {
+			throw new IllegalArgumentException("Payment terms are required.");
+		}
+		java.util.Map<?, ?> m;
+		try {
+			m = new com.fasterxml.jackson.databind.ObjectMapper().readValue(json, java.util.Map.class);
+		} catch (Exception e) {
+			throw new IllegalArgumentException("Payment terms are invalid.");
+		}
+		com.ncpl.sales.model.SalesOrderPaymentTerm t = new com.ncpl.sales.model.SalesOrderPaymentTerm();
+		t.setAdvance(pct(m.get("adv")));
+		t.setTdsDrawing(pct(m.get("tds")));
+		t.setAgainstSupply(pct(m.get("sup")));
+		t.setAgainstInstallation(pct(m.get("ins")));
+		t.setAgainstTesting(pct(m.get("tst")));
+		t.setHandover(pct(m.get("hov")));
+		t.setRetention(pct(m.get("ret")));
+		java.math.BigDecimal total = t.getAdvance().add(t.getTdsDrawing()).add(t.getAgainstSupply())
+				.add(t.getAgainstInstallation()).add(t.getAgainstTesting()).add(t.getHandover()).add(t.getRetention());
+		if (total.compareTo(new java.math.BigDecimal("100")) != 0) {
+			throw new IllegalArgumentException("Payment terms must total 100% (now " + total.stripTrailingZeros().toPlainString() + "%).");
+		}
+		int days = m.get("days") instanceof Number ? ((Number) m.get("days")).intValue() : 0;
+		if (!PAYMENT_PERIODS.contains(days)) {
+			throw new IllegalArgumentException("Select a payment period (15/30/45/60/90/100 days).");
+		}
+		t.setPaymentPeriodDays(days);
+		t.setPdc(Boolean.TRUE.equals(m.get("pdc")));
+		return t;
+	}
+
+	private static java.math.BigDecimal pct(Object v) {
+		java.math.BigDecimal b = v instanceof Number ? new java.math.BigDecimal(v.toString()) : java.math.BigDecimal.ZERO;
+		if (b.signum() < 0 || b.compareTo(new java.math.BigDecimal("100")) > 0) {
+			throw new IllegalArgumentException("Each payment term must be between 0 and 100%.");
+		}
+		return b.setScale(2, java.math.RoundingMode.HALF_UP);
+	}
+
+	/** Insert, or update when the SO already has terms. */
+	public void savePaymentTerms(SalesOrder so, com.ncpl.sales.model.SalesOrderPaymentTerm t) {
+		com.ncpl.sales.model.SalesOrderPaymentTerm row = paymentTermRepo.findBySalesOrder_Id(so.getId())
+				.orElseGet(com.ncpl.sales.model.SalesOrderPaymentTerm::new);
+		row.setSalesOrder(so);
+		row.setAdvance(t.getAdvance());
+		row.setTdsDrawing(t.getTdsDrawing());
+		row.setAgainstSupply(t.getAgainstSupply());
+		row.setAgainstInstallation(t.getAgainstInstallation());
+		row.setAgainstTesting(t.getAgainstTesting());
+		row.setHandover(t.getHandover());
+		row.setRetention(t.getRetention());
+		row.setPaymentPeriodDays(t.getPaymentPeriodDays());
+		row.setPdc(t.isPdc());
+		paymentTermRepo.save(row);
+	}
+
+	/** Same keys the SO screen posts (adv, tds, sup, ins, tst, hov, ret, days, pdc); empty map when none saved. */
+	public java.util.Map<String, Object> getPaymentTerms(String soId) {
+		java.util.Map<String, Object> out = new java.util.HashMap<>();
+		paymentTermRepo.findBySalesOrder_Id(soId).ifPresent(t -> {
+			out.put("adv", t.getAdvance());
+			out.put("tds", t.getTdsDrawing());
+			out.put("sup", t.getAgainstSupply());
+			out.put("ins", t.getAgainstInstallation());
+			out.put("tst", t.getAgainstTesting());
+			out.put("hov", t.getHandover());
+			out.put("ret", t.getRetention());
+			out.put("days", t.getPaymentPeriodDays());
+			out.put("pdc", t.isPdc());
+		});
+		return out;
+	}
 	@Autowired
 	PurchaseItemRepo poItemRepo;
 	@Autowired
@@ -201,6 +281,54 @@ public class SalesService {
 	}
 
 	// Saving SalesOrder to a repository
+	private java.util.Map<String, String> openedRows(SalesOrder order) {
+		java.util.Map<String, String> rows = new java.util.LinkedHashMap<>();
+		rows.put("", com.ncpl.sales.util.OpenedState.row(order.getClientPoNumber(), order.getGrandTotal()));
+		if (order.getItems() != null) {
+			for (SalesItem i : order.getItems()) {
+				rows.put(i.getId(), com.ncpl.sales.util.OpenedState.row(i.getSlNo(), i.getDescription(), i.getModelNo(),
+						i.getHsnCode(), i.getServicehsnCode(), i.getQuantity(), i.getAmendedQuantity(),
+						i.getItem_units() == null ? null : i.getItem_units().getId(), i.getUnitPrice(),
+						i.getServicePrice(), i.getAmount()));
+			}
+		}
+		return rows;
+	}
+
+	/** Goes into the edit screen, to be compared when it is submitted. */
+	public String openedState(SalesOrder order) {
+		return com.ncpl.sales.util.OpenedState.encode(openedRows(order));
+	}
+
+	public boolean changedSinceOpened(String soId, String opened, java.util.Collection<String> submittedIds) {
+		if (soId == null || soId.isEmpty()) {
+			return false;
+		}
+		Optional<SalesOrder> order = salesrepo.findById(soId);
+		return order.isPresent() && com.ncpl.sales.util.OpenedState.changed(opened, openedRows(order.get()), submittedIds);
+	}
+
+	/**
+	 * Why this Client PO number may not be saved, or null if it may. One number belongs to one Sales Order;
+	 * Non Billable repeats, and an order keeping its own number is never blocked.
+	 */
+	// shortcut: checked before saving, not by a database constraint, so two saves in the same instant can both pass
+	public String duplicateClientPoError(String clientPoNumber, String soId) {
+		String po = clientPoNumber == null ? "" : clientPoNumber.trim();
+		if (po.isEmpty() || isNonBillablePo(po)) {
+			return null;
+		}
+		if (soId != null && !soId.isEmpty()) {
+			Optional<SalesOrder> current = salesrepo.findById(soId);
+			if (current.isPresent() && current.get().getClientPoNumber() != null
+					&& po.equalsIgnoreCase(current.get().getClientPoNumber().trim())) {
+				return null;
+			}
+		}
+		return salesrepo.existsByClientPoNumberIgnoreCase(po)
+				? "Client PO Number " + po + " already exists. The Sales Order was not saved." : null;
+	}
+
 	public SalesOrder savesales(SalesOrder salesorder, String partyId) throws Exception {
 		SalesOrder soObj;
 		// Setting the total Items or quantity Size
@@ -434,6 +562,53 @@ public class SalesService {
 			});
 		} catch (Exception e) {
 			log.warn("Amendment mail not sent: {}", e.getMessage());
+		}
+	}
+
+	/**
+	 * The user saw the PDF amount and the SO amount in the popup and chose to proceed: mail the people configured
+	 * (role-management > Configure) for the saving user's role. Does nothing when not configured; never fails the save.
+	 */
+	public void sendAmountDiscrepancyMail(SalesOrder so, double pdfAmount) {
+		try {
+			User actor = userService.getCurrentUser();
+			if (actor == null || actor.getRole() == null) {
+				return;
+			}
+			Role role = roleRepo.findByName(actor.getRole());
+			if (role == null || !role.isDiscrepancyMailEnabled() || role.getDiscrepancyMailUsernames() == null) {
+				return;
+			}
+			List<String> emails = new ArrayList<>();
+			for (String username : role.getDiscrepancyMailUsernames().split(",")) {
+				User u = userRepo.findUserByUserName(username.trim());
+				if (u != null && u.getEmailId() != null && !u.getEmailId().trim().isEmpty()) {
+					emails.add(u.getEmailId().trim());
+				}
+			}
+			if (emails.isEmpty()) {
+				return;
+			}
+			String party = so.getParty() == null ? "" : so.getParty().getPartyName();
+			String subject = "Amount discrepancy - SO " + so.getId() + " (Client PO " + so.getClientPoNumber() + ")";
+			String body = "The Sales Order amount does not match the Client PO PDF. " + actor.getUsername()
+					+ " reviewed both values and chose to proceed.\n\n"
+					+ "Sales Order : " + so.getId() + "\n"
+					+ "Client PO   : " + so.getClientPoNumber() + "\n"
+					+ "Party       : " + party + "\n\n"
+					+ "Amount in PDF          : " + String.format("%,.2f", pdfAmount) + "\n"
+					+ "SO total (excl. GST)   : " + String.format("%,.2f", so.getTotal()) + "\n"
+					+ "SO grand total (+ GST) : " + String.format("%,.2f", so.getGrandTotal()) + "\n";
+			final String to = String.join(",", emails);
+			java.util.concurrent.CompletableFuture.runAsync(() -> {
+				try {
+					emailService.sendErrorAlert(to, subject, body);
+				} catch (Exception ex) {
+					log.warn("Amount discrepancy mail not sent to {}: {}", to, ex.getMessage());
+				}
+			});
+		} catch (Exception e) {
+			log.warn("Amount discrepancy mail not sent: {}", e.getMessage());
 		}
 	}
 
@@ -929,6 +1104,17 @@ public class SalesService {
 			throw new RuntimeException(
 					"Cannot delete Sales Item " + salesItemId +
 					" — it is referenced by " + referencingDcItems.size() + " DC item(s). DC IDs: " + dcIds);
+		}
+
+		// PO lines point at the sales item by id only, so nothing else would stop them being orphaned
+		List<PurchaseItem> poItems = poItemRepo.findBySalesItemId(salesItemId);
+		if (!poItems.isEmpty()) {
+			String poNumbers = poItems.stream()
+					.filter(p -> p.getPurchaseOrder() != null)
+					.map(p -> p.getPurchaseOrder().getPoNumber())
+					.distinct()
+					.collect(Collectors.joining(", "));
+			throw new RuntimeException("Cannot delete this item. It is on Purchase Order: " + poNumbers);
 		}
 
 		Optional<SalesItem> salesItem = salesItemrepo.findById(salesItemId);

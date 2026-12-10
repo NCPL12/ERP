@@ -113,6 +113,18 @@ public class TallyPurchaseOrderService {
         return exportWithLock(purchaseOrders, true);
     }
 
+    /** Send these POs with the ERP version winning, bypassing the "Tally changed / needs review" hold. */
+    public ExportResult forceExport(List<PurchaseOrder> purchaseOrders) throws Exception {
+        Set<String> numbers = new java.util.HashSet<>();
+        for (PurchaseOrder po : purchaseOrders) numbers.add(po.getPoNumber());
+        forceUnits.set(true);
+        try { return exportWithLock(purchaseOrders, true, numbers); }
+        finally { forceUnits.remove(); }
+    }
+
+    // Forced export sends qty/rate as-is when the ERP unit differs from Tally's base unit and no conversion is configured.
+    private final ThreadLocal<Boolean> forceUnits = new ThreadLocal<>();
+
     public synchronized void acceptTallyVersion(PurchaseOrder order) throws Exception {
         requireConfiguredCompany();
         if (order == null || blank(order.getPoNumber())) throw new IllegalArgumentException("A numbered ERP PO is required.");
@@ -840,9 +852,9 @@ public class TallyPurchaseOrderService {
 
     private static String unitFamily(String unit) {
         String key=normalize(unit).replaceAll("[^A-Z0-9]", "");
-        String[][] families={{"NO","NOS","NUMBER","NUMBERS","PCS","PC","PIECE","PIECES","EACH"},
+        String[][] families={{"NO","NOS","NUMBER","NUMBERS","PCS","PC","PIECE","PIECES","EACH","LOT"},
             {"PAIR","PAIRS"},{"SET","SETS"},{"BOX","BOXS","BOXES"},{"ROLL","ROLLS"},
-            {"MTR","MTRS","METER","METERS","METRE","METRES"},{"KG","KGS","KILOGRAM","KILOGRAMS"},
+            {"MTR","MTRS","METER","METERS","METRE","METRES","RTMS"},{"KG","KGS","KILOGRAM","KILOGRAMS"},
             {"LTR","LTRS","LITER","LITERS","LITRE","LITRES"},{"PKT","PKTS","PACK","PACKS","PACKET","PACKETS"}};
         for(String[] family:families) if(java.util.Arrays.asList(family).contains(key)) return family[0];
         return normalize(unit);
@@ -867,6 +879,10 @@ public class TallyPurchaseOrderService {
         }
         if(unitFamily(source).equals(unitFamily(target)))
             return new BigDecimal[]{qty,rate};
+        if(Boolean.TRUE.equals(forceUnits.get())) {
+            log.warn("Forced PO export: ERP unit '{}' sent as Tally base unit '{}' with no conversion", source, target);
+            return new BigDecimal[]{qty,rate};
+        }
         throw new IllegalArgumentException("ERP unit '"+source+"' differs from Tally base unit '"+target+"'. Configure a Finance-approved tally.po.sync.unit-conversions factor; no implicit conversion was applied.");
     }
 

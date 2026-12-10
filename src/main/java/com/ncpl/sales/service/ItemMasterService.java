@@ -39,6 +39,7 @@ import org.springframework.stereotype.Service;
 
 															  
 import com.ncpl.common.Constants;
+import com.ncpl.sales.model.Make;
 import com.ncpl.sales.model.ItemMaster;
 import com.ncpl.sales.model.ItemsWithMinQty;
 import com.ncpl.sales.model.Party;
@@ -139,6 +140,10 @@ public class ItemMasterService {
 	 * @return paginated list of items
 	 */
 	public List<ItemMaster> getPaginatedItemList(int pageNo, int pageSize, String searchValue, boolean toolTrackerOnly) {
+		return findItemPage(pageNo, pageSize, searchValue, toolTrackerOnly).toList();
+	}
+
+	private Page<ItemMaster> findItemPage(int pageNo, int pageSize, String searchValue, boolean toolTrackerOnly) {
 		long startTime = System.currentTimeMillis();
 		System.out.println("  -> getPaginatedItemList called - pageNo: " + pageNo + ", pageSize: " + pageSize + ", search: '" + searchValue + "', toolTrackerOnly: " + toolTrackerOnly);
 		
@@ -157,7 +162,7 @@ public class ItemMasterService {
 				System.out.println("  -> Database toolTracker query took: " + (System.currentTimeMillis() - dbStart) + "ms");
 			}
 		} else {
-			// Get all items (existing logic)
+			// All items except tools and company assets
 			if (searchValue != null && !searchValue.trim().isEmpty()) {
 				// Use database-level search for better performance
 				long dbStart = System.currentTimeMillis();
@@ -166,13 +171,13 @@ public class ItemMasterService {
 				System.out.println("  -> Database search query took: " + (System.currentTimeMillis() - dbStart) + "ms");
 			} else {
 				long dbStart = System.currentTimeMillis();
-				pagedResult = itemMasterRepo.findAll(paging);
-				System.out.println("  -> Database findAll query took: " + (System.currentTimeMillis() - dbStart) + "ms");
+				pagedResult = itemMasterRepo.findByToolTrackerFalseAndCompanyAssetsFalse(paging);
+				System.out.println("  -> Database findAll query took:" + (System.currentTimeMillis() - dbStart) + "ms");
 			}
 		}
 		
-		System.out.println("  -> getPaginatedItemList completed: " + (System.currentTimeMillis() - startTime) + "ms, returned " + pagedResult.toList().size() + " items");
-		return pagedResult.toList();
+		System.out.println("  -> getPaginatedItemList completed: " + (System.currentTimeMillis() - startTime) + "ms, returned " + pagedResult.getNumberOfElements() + " items");
+		return pagedResult;
 	}
 	
 	/**
@@ -217,7 +222,7 @@ public class ItemMasterService {
 				System.out.println("  -> Database count search query took: " + (System.currentTimeMillis() - dbStart) + "ms");
 			} else {
 				long dbStart = System.currentTimeMillis();
-				count = itemMasterRepo.count();
+				count = itemMasterRepo.countByToolTrackerFalseAndCompanyAssetsFalse();
 				System.out.println("  -> Database count query took: " + (System.currentTimeMillis() - dbStart) + "ms");
 			}
 		}
@@ -238,36 +243,16 @@ public class ItemMasterService {
 	//  @D0050: data for ONE page of the Item Master table
 	// (stock, supplier and client counts only for the items on this page)
 	public Map<String, Object> getItemMasterPage(int pageNo, int pageSize, String searchValue, boolean toolTrackerOnly) {
-		List<ItemMaster> items = getPaginatedItemList(pageNo, pageSize, searchValue, toolTrackerOnly);
-		long total = getItemCount(searchValue, toolTrackerOnly);
-
-		List<String> ids = new ArrayList<>();
-		for (ItemMaster im : items) {
-			ids.add(im.getId());
-		}
+		// the Page already carries the total; calling getItemCount() here would count a second time
+		Page<ItemMaster> page = findItemPage(pageNo, pageSize, searchValue, toolTrackerOnly);
+		List<ItemMaster> items = page.getContent();
+		long total = page.getTotalElements();
 
 		Map<String, Double> stockMap = new HashMap<>();
 		Map<String, List<String>> customerMap = new HashMap<>();
 		Map<String, Integer> supplierMap = new HashMap<>();
 		Map<String, Double> costMap = new HashMap<>();
-
-		if (!ids.isEmpty()) {
-			for (Stock s : stockRepo.findStocksByItemIds(ids)) {
-				String itemId = s.getItemMaster().getId();
-				double qty = s.getQuantity();
-				stockMap.merge(itemId, qty, Double::sum);
-				if (qty != 0 && s.getParty() != null) {
-					customerMap.computeIfAbsent(itemId, k -> new ArrayList<>()).add(s.getParty().getPartyName());
-				}
-			}
-			for (Supplier sp : supplierRepo.findByItemMasterIds(ids)) {
-				String itemId = sp.getItemMaster().getId();
-				supplierMap.merge(itemId, 1, Integer::sum);
-				if ("Yes".equals(sp.getPreferred()) || !costMap.containsKey(itemId)) {
-					costMap.put(itemId, sp.getCostPrice());
-				}
-			}
-		}
+		summarize(items, stockMap, customerMap, supplierMap, costMap);
 
 		Map<String, Object> result = new HashMap<>();
 		result.put("totalItems", total);
@@ -642,47 +627,62 @@ public class ItemMasterService {
 	
 
 
-	//@D0050 OPTIMIZED: was 2 queries per item (about 14,000 queries for 6,881 items).
-	// Now 3 queries in total, joined in memory.
-	@SuppressWarnings({ "rawtypes", "unchecked" })
-	public Map findItemDetails() {
-		Map<String, List<Object>> itemDetails = new HashMap<String, List<Object>>();
-		List<Object> itemIdList = new ArrayList();
-		List<Object> itemDescList= new ArrayList();
-		List<Object> quantityList = new ArrayList();
-		List<Object> costList = new ArrayList();
+	// Rows for the "Current Item Stock" download: same values as the Item Master table, for every item.
+	public List<Object[]> findItemDetails(List<Make> makes) {
+		List<ItemMaster> items = itemMasterRepo.findAll();
+		items.sort(Comparator.comparing(ItemMaster::getId));
 
-		// 1 query: total stock quantity per item
-		Map<String, Float> qtyByItem = new HashMap<>();
-		for (Object[] r : stockRepo.getStockTotalsGroupedByItemId()) {
-			qtyByItem.put((String) r[0], r[1] == null ? 0f : ((Number) r[1]).floatValue());
+		Map<String, String> makeNames = new HashMap<>();
+		for (Make make : makes) {
+			makeNames.put(String.valueOf(make.getId()), make.getName());
 		}
 
-		// 1 query: preferred supplier cost per item
-		Map<String, Double> costByItem = new HashMap<>();
-		for (Object[] r : supplierRepo.findPreferredCostByItem()) {
-			costByItem.putIfAbsent((String) r[0], r[1] == null ? 0d : ((Number) r[1]).doubleValue());
-		}
+		Map<String, Double> stockMap = new HashMap<>();
+		Map<String, List<String>> customerMap = new HashMap<>();
+		Map<String, Integer> supplierMap = new HashMap<>();
+		Map<String, Double> costMap = new HashMap<>();
+		summarize(items, stockMap, customerMap, supplierMap, costMap);
 
-		// 1 query: id + name only
-		for (Object[] r : itemMasterRepo.findItemIdAndName()) {
-			String itemId = (String) r[0];
-			itemIdList.add(itemId == null ? "" : itemId);
-			itemDescList.add(r[1] == null ? "" : r[1]);
-			quantityList.add(qtyByItem.getOrDefault(itemId, 0f));
-			costList.add(costByItem.getOrDefault(itemId, 0d));
+		List<Object[]> rows = new ArrayList<>();
+		for (ItemMaster im : items) {
+			String id = im.getId();
+			Double cost = costMap.get(id);
+			rows.add(new Object[] { id, im.getModel(), im.getItemName(), im.getHsnCode(),
+					im.getItem_units() == null ? "" : im.getItem_units().getName(), im.getLocation(),
+					makeNames.get(im.getMake()), Math.round(stockMap.getOrDefault(id, 0d) * 100) / 100d,
+					supplierMap.getOrDefault(id, 0),
+					String.join(",", customerMap.getOrDefault(id, Collections.<String>emptyList())),
+					cost == null || cost == 0 ? "" : cost });
 		}
-
-		itemDetails.put("itemId", itemIdList);
-		itemDetails.put("itemDesc", itemDescList);
-		itemDetails.put("itemqQuantity", quantityList);
-		itemDetails.put("costList", costList);
-		
-		
-		
-		return itemDetails;
+		return rows;
 	}
-	
+
+	private void summarize(List<ItemMaster> items, Map<String, Double> stockMap,
+			Map<String, List<String>> customerMap, Map<String, Integer> supplierMap, Map<String, Double> costMap) {
+		List<String> ids = new ArrayList<>();
+		for (ItemMaster im : items) {
+			ids.add(im.getId());
+		}
+
+		if (!ids.isEmpty()) {
+			for (Object[] row : stockRepo.findStockSummaryRows(ids)) { // itemId, quantity, partyName
+				String itemId = (String) row[0];
+				double qty = row[1] == null ? 0 : ((Number) row[1]).doubleValue();
+				stockMap.merge(itemId, qty, Double::sum);
+				if (qty != 0 && row[2] != null) {
+					customerMap.computeIfAbsent(itemId, k -> new ArrayList<>()).add((String) row[2]);
+				}
+			}
+			for (Object[] row : supplierRepo.findSupplierSummaryRows(ids)) { // itemId, preferred, costPrice
+				String itemId = (String) row[0];
+				supplierMap.merge(itemId, 1, Integer::sum);
+				if ("Yes".equals(row[1]) || !costMap.containsKey(itemId)) {
+					costMap.put(itemId, (Double) row[2]);
+				}
+			}
+		}
+	}
+
 	@SuppressWarnings({ "unchecked", "unused" })
 	public List<Stock> getStocketRevisionByDate(String todaysDateStr) throws IOException{
 		

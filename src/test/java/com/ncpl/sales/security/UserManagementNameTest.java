@@ -16,6 +16,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 public class UserManagementNameTest {
     private UserService users;
     private MockMvc mvc;
+    private com.ncpl.sales.service.UserAuditService audit;
+
+    @Test public void editingRecordsOnlyTheChangedFields() throws Exception {
+        User user = existingUser();
+        user.setRole("PURCHASE"); user.setNumber("8197563637"); user.setEmailId("user@example.test");
+        mvc.perform(editRequest()).andExpect(status().isOk());
+        verify(audit).log(user, "UPDATE", "Role: PURCHASE -> SALES");
+    }
 
     @Before public void setup() {
         users = mock(UserService.class);
@@ -24,6 +32,8 @@ public class UserManagementNameTest {
         when(users.updateUser(any(User.class))).thenAnswer(call -> call.getArgument(0));
         UserController controller = new UserController();
         ReflectionTestUtils.setField(controller, "userService", users);
+        audit = mock(com.ncpl.sales.service.UserAuditService.class);
+        ReflectionTestUtils.setField(controller, "userAuditService", audit);
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 

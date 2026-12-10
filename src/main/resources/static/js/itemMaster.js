@@ -93,7 +93,7 @@ $(document).ready(function () {
 	addItemMaster();
 	deleteItemMaster();
 	//getItemMaster();
-	getMakeList();
+	renderMakeList(makeList); // embedded in the page; getMakeList() re-fetches after changes
 	addMake();
     
 	precomputeItemMasterAggregations();
@@ -467,7 +467,6 @@ function getAmount() {
 			$(".grandTotal").attr("value", grandTotal);
 		});
 	});
-
 }
 
 
@@ -725,13 +724,7 @@ function loadItemTable() {
 			$("#saveItemMaster").attr("disabled",false);
 		}
 	});
-
-
 }
-
-
-
-
 //setting total quantity on add button
 function getStockQuantity(itemId, rowIndex) {
 
@@ -878,12 +871,11 @@ function deleteItem(id) {
 	});
 }
 
+
 //code to validate add stock form
 function stockValidation() {
-
 	$('#stockModelForm').validate({
 		rules: {
-
 		},
 
 		submitHandler: function (form) {
@@ -934,11 +926,9 @@ function stockValidation() {
 					}
 				}
 			});*/
-
 		}
 	});
 }
-
 
 //code to save stock form data
 function saveStock(stockJson) {
@@ -1162,27 +1152,11 @@ function loadStockTable(response) {
 
 }
 
-//code to populate unit dropdown
+//code to populate unit dropdown (unitList is embedded in the page)
 function getUnitList() {
-	$.ajax({
-		url: api.UNITS_LIST,
-		type: 'GET',
-
-		success: function (response) {
-			console.log(response);
-			$.each(response, function (index, value) {
-				$("#units").append('<option value=' + value.id + '>' + value.name + '</option>');
-			});
-		},  
-		complete:function(resp){
-			if(resp.status==500){
-				$.error("Error occurred with error code : " + resp.responseJSON["errorCode"] + " and error message : "+ resp.responseJSON["errorMessage"])
-			}
-		},
-		error : function(e) {
-			console.log(e);
-		}  	
-	})
+	$.each(unitList, function (index, value) {
+		$("#units").append('<option value=' + value.id + '>' + value.name + '</option>');
+	});
 }
 
 $(document).ready(function () {
@@ -1567,19 +1541,19 @@ $(document).on("change", '#stockclientName', function () {
 	});
 });
 
+function renderMakeList(list){
+	makeListTable(list);
+	$('#makeDropdown option:not(:first)').remove();
+	$.each(list, function( key, value ) {
+		$('#makeDropdown').append('<option value='+value.id+'>'+value.name+'</option>');
+	});
+}
+
 function getMakeList(){
 	$.ajax({
 	method :'GET',
 	url:api.MAKE_LIST,
-	success:function(response){
-	console.log(response);
-	makeListTable(response);
-	$('#makeDropdown option:not(:first)').remove();
-	$.each(response, function( key, value ) {
-		$('#makeDropdown').append('<option value='+value.id+'>'+value.name+'</option>'); 
-	  });
-  // $("#makeDropdown").val(partyObj.party_type.id);	
-	},  
+	success:renderMakeList,
 	complete:function(resp){
 		if(resp.status==500){
 			$.error("Error occurred with error code : " + resp.responseJSON["errorCode"] + " and error message : "+ resp.responseJSON["errorMessage"])

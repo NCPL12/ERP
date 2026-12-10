@@ -43,8 +43,47 @@ public class TallyLiveService {
     @Value("${cashflow.tally.company-name:}")
     private String companyName;
 
+    @Value("${cashflow.tally.retention-group:Retention Amounts}")
+    private String retentionGroup = "Retention Amounts";
+
+    @Value("${cashflow.tally.project-export.wait-ms:60000}")
+    private long projectExportWaitMs=60000;
+
+    @Value("${cashflow.tally.project-cache-file:./data/payable-project-cache.json}")
+    private String projectCacheFile;
+
+    String partyGstScope(){return String.valueOf(serverUrl)+"\n"+String.valueOf(companyName);}
+
+    /** Selected party-master fields only; the caller owns the shared Tally read lock. */
+    Map<String,String> fetchPartyGstRecords() throws Exception {
+        if(companyName==null||companyName.trim().isEmpty())throw new IllegalStateException("Configure the exact Tally company for party GST lookup");
+        Document doc=parseXml(request(buildSimpleCollectionRequest("CashflowPartyGst","Ledger","Name,PartyGSTIN,GSTRegDetails.GSTIN"),15000));
+        if(doc.getElementsByTagName("LINEERROR").getLength()>0||doc.getElementsByTagName("ERROR").getLength()>0)throw new IllegalStateException("Party GST lookup rejected by Tally");
+        String status=firstText(doc.getDocumentElement(),"STATUS");if(status!=null&&!"1".equals(status.trim()))throw new IllegalStateException("Party GST lookup unsuccessful");
+        return parsePartyGstRecords(doc);
+    }
+
+    Map<String,String> parsePartyGstRecords(Document doc){
+        Map<String,String> result=new LinkedHashMap<>();NodeList ledgers=doc.getElementsByTagName("LEDGER");
+        for(int i=0;i<ledgers.getLength();i++){
+            Element ledger=(Element)ledgers.item(i);String name=firstNonBlank(ledger.getAttribute("NAME"),firstText(ledger,"NAME"));if(name==null||name.trim().isEmpty())continue;
+            String gst=firstText(ledger,"PARTYGSTIN");
+            if(gst==null||gst.trim().isEmpty()){
+                Set<String> values=new HashSet<>();NodeList details=ledger.getElementsByTagName("GSTIN");
+                for(int j=0;j<details.getLength();j++){String value=details.item(j).getTextContent().trim().toUpperCase(Locale.ROOT);if(!value.isEmpty())values.add(value);}
+                gst=values.size()>1?"!AMBIGUOUS":values.isEmpty()?"":values.iterator().next();
+            }
+            gst=gst.trim().toUpperCase(Locale.ROOT);String key=PartyGstService.key(name);
+            if(result.containsKey(key)&&!result.get(key).equals(gst))result.put(key,"!AMBIGUOUS");else result.put(key,gst);
+        }
+        return result;
+    }
+
     public List<Invoice> fetchOutstandingBills() throws Exception {
         AdvanceLookup advanceLookup = fetchAdvanceLookup();
+        if (!RetentionGroupHierarchy.isRetentionLedger(retentionGroup,retentionGroup,advanceLookup.groupParents())) {
+            throw new IllegalStateException("Retention group '"+retentionGroup+"' was not found under Current Assets > Sundry Debtors. Check the Tally company and cashflow.tally.retention-group. Previous data is preserved.");
+        }
         String responseXml = post(buildOutstandingBillsRequest());
         Document document = parseXml(responseXml);
         String status = firstText(document.getDocumentElement(), "STATUS");
@@ -83,8 +122,27 @@ public class TallyLiveService {
             Invoice.InvoiceType type = signedBalance < 0
                     ? Invoice.InvoiceType.INFLOW
                     : Invoice.InvoiceType.OUTFLOW;
-            invoices.add(new Invoice(partyName, billName, billDate, dueDate,
-                    Math.abs(signedBalance), type));
+            Invoice invoice = new Invoice(partyName, billName, billDate, dueDate,Math.abs(signedBalance),type);
+            invoice.setRetention(ledger != null && RetentionGroupHierarchy.isRetentionLedger(ledger.parentGroup(),retentionGroup,advanceLookup.groupParents()));
+            invoice.setRetentionBalanceOnly(false);
+            invoices.add(invoice);
+        }
+        // Include the ledger's unallocated/opening remainder without inventing bill or due dates.
+        for (LedgerContext ledger : advanceLookup.ledgerByParty().values()) {
+            if (!RetentionGroupHierarchy.isRetentionLedger(ledger.parentGroup(),retentionGroup,advanceLookup.groupParents())) continue;
+            java.math.BigDecimal allocated = java.math.BigDecimal.ZERO;
+            for (Invoice invoice : invoices) {
+                if (normalize(invoice.getCustomerName()).equals(normalize(ledger.partyName()))) {
+                    java.math.BigDecimal value=java.math.BigDecimal.valueOf(invoice.getInvoiceValue());
+                    allocated=allocated.add(invoice.getType()==Invoice.InvoiceType.INFLOW?value.negate():value);
+                }
+            }
+            java.math.BigDecimal remainder=java.math.BigDecimal.valueOf(ledger.signedClosingBalance()).subtract(allocated).setScale(2,java.math.RoundingMode.HALF_UP);
+            if (remainder.signum()==0) continue;
+            boolean receivableLedger=ledger.signedClosingBalance()<=0;
+            java.math.BigDecimal displayAmount=receivableLedger?remainder.negate():remainder;
+            Invoice residual=new Invoice(ledger.partyName(),displayAmount.signum()<0?"Unallocated retention balance (credit adjustment)":"Unallocated retention balance",null,null,displayAmount.doubleValue(),receivableLedger?Invoice.InvoiceType.INFLOW:Invoice.InvoiceType.OUTFLOW);
+            residual.setRetention(true);residual.setRetentionBalanceOnly(true);invoices.add(residual);
         }
         return invoices;
     }
@@ -935,9 +993,173 @@ public class TallyLiveService {
     public boolean isAvailable() {
         try { request(null, 5000); return true; } catch (Exception e) { return false; }
     }
+
+    /** Minimal read-only voucher metadata used only by Finance Cash Plan. No inventory fetch. */
+    public String cashPlanCompanyName() throws Exception {
+        if(companyName!=null && !companyName.trim().isEmpty())return companyName.trim();
+        Document doc=parseXml(post(buildSimpleCollectionRequest("CashplanCompanies","Company","Name")));
+        Set<String> names=new java.util.LinkedHashSet<>();NodeList list=doc.getElementsByTagName("COMPANY");
+        for(int i=0;i<list.getLength();i++){Element e=(Element)list.item(i);String name=firstNonBlank(e.getAttribute("NAME"),firstText(e,"NAME"));if(name!=null&&!name.trim().isEmpty())names.add(name.trim());}
+        if(names.size()!=1)throw new IllegalStateException("Set cashflow.tally.company-name to the exact company before reading payment terms.");
+        return names.iterator().next();
+    }
+    public String cashPlanConfiguredCompany(){return companyName==null?"":companyName.trim();}
+    public List<CashPlanVoucher> cashPlanHeaders(String company,LocalDate from,LocalDate to)throws Exception{
+        String filter="$Date >= $$Date:\""+from.format(TALLY_FORMULA_DATE)+"\" AND $Date <= $$Date:\""+to.format(TALLY_FORMULA_DATE)+"\" AND $VoucherTypeName = \"Sales\"";
+        return cashPlanRead("CashplanTermsHeaders",company,filter,false);
+    }
+    public List<CashPlanVoucher> cashPlanAmounts(String company,List<String> masterIds)throws Exception{
+        if(masterIds.isEmpty()||masterIds.size()>5)throw new IllegalArgumentException("Read between one and five payment-term vouchers at a time.");
+        List<String> filters=new ArrayList<>();for(String id:masterIds){if(id==null||!id.trim().matches("[0-9]+"))throw new IllegalArgumentException("Invalid Tally voucher identity.");filters.add("$MasterID = "+id.trim());}
+        return cashPlanRead("CashplanTermsAmounts",company,String.join(" OR ",filters),true);
+    }
+    private List<CashPlanVoucher> cashPlanRead(String name,String company,String filter,boolean amounts)throws Exception{
+        String fields="MasterID,AlterID,Date,VoucherTypeName,VoucherNumber,Reference,PartyLedgerName,Narration,IsCancelled,IsOptional";
+        if(amounts)fields+=",AllLedgerEntries.LedgerName,AllLedgerEntries.Amount,AllLedgerEntries.IsPartyLedger";
+        String xml="<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>"+name+"</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVCURRENTCOMPANY>"+escapeXml(company)+"</SVCURRENTCOMPANY></STATICVARIABLES><TDL><TDLMESSAGE><COLLECTION NAME=\""+name+"\"><TYPE>Voucher</TYPE><FETCH>"+fields+"</FETCH><FILTER>"+name+"Filter</FILTER></COLLECTION><SYSTEM TYPE=\"Formulae\" NAME=\""+name+"Filter\">"+escapeXml(filter)+"</SYSTEM></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>";
+        Document doc=parseXml(post(xml));String status=firstText(doc.getDocumentElement(),"STATUS");
+        if(status!=null&&!"1".equals(status.trim()))throw new IllegalStateException("Tally payment-term export was unsuccessful.");
+        List<CashPlanVoucher> result=new ArrayList<>();NodeList nodes=doc.getElementsByTagName("VOUCHER");
+        for(int i=0;i<nodes.getLength();i++){
+            Element e=(Element)nodes.item(i);String number=firstText(e,"VOUCHERNUMBER");if(number==null||parseDate(firstText(e,"DATE"))==null)continue;
+            if("Yes".equalsIgnoreCase(firstText(e,"ISCANCELLED"))||"Yes".equalsIgnoreCase(firstText(e,"ISOPTIONAL")))continue;
+            CashPlanVoucher v=new CashPlanVoucher();v.masterId=firstText(e,"MASTERID");v.alterId=firstText(e,"ALTERID");v.number=number;v.reference=firstText(e,"REFERENCE");v.party=firstText(e,"PARTYLEDGERNAME");v.narration=firstText(e,"NARRATION");v.date=parseDate(firstText(e,"DATE"));
+            NodeList ledgers=e.getElementsByTagName("ALLLEDGERENTRIES.LIST");if(ledgers.getLength()==0)ledgers=e.getElementsByTagName("LEDGERENTRIES.LIST");
+            for(int j=0;j<ledgers.getLength();j++){Element l=(Element)ledgers.item(j);v.ledgers.add(new LedgerLine(firstText(l,"LEDGERNAME"),parseAmount(firstText(l,"AMOUNT")),isTaxLedger(firstText(l,"LEDGERNAME"))));}
+            result.add(v);
+        }return result;
+    }
+    public static class CashPlanVoucher {
+        public String masterId,alterId,number,reference,party,narration;public LocalDate date;
+        public List<LedgerLine> ledgers=new ArrayList<>();
+    }
+
     public String getServerUrl() { return serverUrl; }
+
+    /** The same accounting-category allocations used by the Cost Centres screen. */
+    private String costCentreAllocationFetch() {
+        return "AllLedgerEntries.LedgerName,AllLedgerEntries.CategoryAllocations.*,AllInventoryEntries.AccountingAllocations.LedgerName,AllInventoryEntries.AccountingAllocations.CategoryAllocations.*";
+    }
+
+    /** Read-only cost-centre enrichment; each request is limited to one month plus date tolerance. */
+    public void populatePayableProjects(List<Invoice> invoices) {
+        if(invoices.isEmpty())return;
+        PayableProjectCache cache=new PayableProjectCache(projectCacheFile);
+        boolean acquired;
+        try{acquired=com.ncpl.sales.service.TallySyncCoordinator.tryAcquire(Math.max(0,Math.min(projectExportWaitMs,120000)));}
+        catch(InterruptedException e){Thread.currentThread().interrupt();cache.apply(serverUrl,companyName,invoices,"Project lookup interrupted while waiting for Tally");return;}
+        if(!acquired){
+            cache.apply(serverUrl,companyName,invoices,"Tally is busy; current project lookup did not complete");return;
+        }
+        try {
+            CostCentreSnapshot hierarchy=null;
+            try{hierarchy=fetchCostCentres();}catch(Exception error){org.slf4j.LoggerFactory.getLogger(TallyLiveService.class).warn("Project hierarchy unavailable: {}",error.toString());}
+            Map<java.time.YearMonth,List<Invoice>> months=new LinkedHashMap<>();
+            List<Invoice> fresh=new ArrayList<>();
+            for(Invoice i:invoices){
+                i.setProjectName(null);i.setCostCentreNames(null);i.setProjectVoucher(null);i.setProjectCheckedAt(null);i.setProjectReviewFlag("Needs review");i.setProjectStatus(i.getInvoiceDate()==null?"No bill date for safe lookup":"No matching originating voucher");
+                if(i.getInvoiceDate()!=null)months.computeIfAbsent(java.time.YearMonth.from(i.getInvoiceDate()),d->new ArrayList<>()).add(i);
+            }
+            for(Map.Entry<java.time.YearMonth,List<Invoice>> month:months.entrySet()){
+                List<Invoice> batch=month.getValue();
+                try {
+                    Document doc=parseXml(request(buildPayableCostCentreRequest(month.getKey().atDay(1).minusDays(2),month.getKey().atEndOfMonth().plusDays(2)),45000));
+                    if(doc.getElementsByTagName("LINEERROR").getLength()>0||doc.getElementsByTagName("ERROR").getLength()>0)throw new IllegalStateException("Cost-centre lookup rejected by Tally");
+                    String status=firstText(doc.getDocumentElement(),"STATUS");if(status!=null&&!"1".equals(status.trim()))throw new IllegalStateException("Cost-centre lookup unsuccessful");
+                    applyPayableProjects(doc,batch);
+                    fresh.addAll(batch);
+                }catch(Exception error){
+                    cache.apply(serverUrl,companyName,batch,"Cost-centre lookup unavailable for this month");
+                    org.slf4j.LoggerFactory.getLogger(TallyLiveService.class).warn("Payable cost-centre lookup failed for {} bills in {}: {}",batch.size(),month.getKey(),error.toString());
+                }
+            }
+            if(hierarchy!=null)applyProjectHierarchy(fresh,hierarchy);
+            String checkedAt=PayableProjectCache.checkedNow();
+            for(Invoice bill:fresh){
+                bill.setProjectCheckedAt(checkedAt);
+                String status=bill.getProjectStatus()==null?"":bill.getProjectStatus();
+                if(hierarchy==null&&bill.getProjectName()!=null&&!bill.getProjectName().isEmpty())bill.setProjectStatus("Cost centre found; project hierarchy unavailable - verify");
+                bill.setProjectReviewFlag(hierarchy!=null&&status.equals("Matched via Cost Centres hierarchy")?"Matched":hierarchy!=null&&status.startsWith("Multiple projects")?"Multiple projects - verify":"Needs review");
+            }
+            cache.remember(serverUrl,companyName,fresh);
+        }finally{com.ncpl.sales.service.TallySyncCoordinator.release();}
+    }
+
+    String buildPayableProjectsRequest(List<Invoice> batch,LocalDate date){
+        if(batch.isEmpty()||batch.size()>20)throw new IllegalArgumentException("Select one to twenty bills from the same month.");
+        java.time.YearMonth month=java.time.YearMonth.from(date);
+        if(batch.stream().anyMatch(i->i.getInvoiceDate()==null||!month.equals(java.time.YearMonth.from(i.getInvoiceDate()))))throw new IllegalArgumentException("Project lookup date range must stay within one month.");
+        return buildPayableCostCentreRequest(month.atDay(1).minusDays(2),month.atEndOfMonth().plusDays(2));
+    }
+
+    String buildPayableCostCentreRequest(LocalDate from,LocalDate to){
+        if(from==null||to==null||to.isBefore(from)||java.time.temporal.ChronoUnit.DAYS.between(from,to)>35)throw new IllegalArgumentException("Cost-centre export must cover at most one month plus date tolerance.");
+        String filter="$Date >= $$Date:\""+from.format(TALLY_FORMULA_DATE)+"\" AND $Date <= $$Date:\""+to.format(TALLY_FORMULA_DATE)+"\" AND NOT $IsCancelled AND NOT $IsOptional";
+        String fields="MasterID,Date,VoucherTypeName,VoucherNumber,Reference,PartyLedgerName,IsCancelled,IsOptional,"+costCentreAllocationFetch()+",AllLedgerEntries.BillAllocations.Name,AllLedgerEntries.BillAllocations.BillType";
+        String company=companyName==null||companyName.trim().isEmpty()?"":"<SVCURRENTCOMPANY>"+escapeXml(companyName)+"</SVCURRENTCOMPANY>";
+        return "<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>CashflowPayableProjects</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>"+company+"</STATICVARIABLES><TDL><TDLMESSAGE><COLLECTION NAME=\"CashflowPayableProjects\"><TYPE>Voucher</TYPE><FETCH>"+fields+"</FETCH><FILTER>CashflowPayableProjectsFilter</FILTER></COLLECTION><SYSTEM TYPE=\"Formulae\" NAME=\"CashflowPayableProjectsFilter\">"+escapeXml(filter)+"</SYSTEM></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>";
+    }
+
+    void applyPayableProjects(Document doc,List<Invoice> batch){
+        NodeList vouchers=doc.getElementsByTagName("VOUCHER");
+        for(Invoice invoice:batch){
+            if(invoice.getInvoiceNumber()==null||invoice.getInvoiceNumber().trim().isEmpty())continue;
+            Map<String,Element> matches=new LinkedHashMap<>();
+            for(int j=0;j<vouchers.getLength();j++){
+                Element v=(Element)vouchers.item(j);String type=firstText(v,"VOUCHERTYPENAME");
+                if(type==null||normalize(type).contains("ORDER")||"Yes".equalsIgnoreCase(firstText(v,"ISCANCELLED"))||"Yes".equalsIgnoreCase(firstText(v,"ISOPTIONAL")))continue;
+                LocalDate date=parseDate(firstText(v,"DATE"));if(date==null)continue;
+                String bill=normalize(invoice.getInvoiceNumber()),party=normalize(invoice.getCustomerName());
+                boolean headerParty=party.equals(normalize(firstText(v,"PARTYLEDGERNAME")));
+                boolean newReference=false,againstReference=false;
+                NodeList ledgers=v.getElementsByTagName("ALLLEDGERENTRIES.LIST");if(ledgers.getLength()==0)ledgers=v.getElementsByTagName("LEDGERENTRIES.LIST");
+                for(int k=0;k<ledgers.getLength();k++){
+                    Element ledger=(Element)ledgers.item(k);if(!party.equals(normalize(firstText(ledger,"LEDGERNAME"))))continue;
+                    NodeList refs=ledger.getElementsByTagName("BILLALLOCATIONS.LIST");
+                    for(int r=0;r<refs.getLength();r++){Element ref=(Element)refs.item(r);String kind=normalize(firstText(ref,"BILLTYPE"));if(equalsNormalized(firstText(ref,"NAME"),bill)){if(kind.equals("NEW REF")||kind.equals("NEWREF"))newReference=true;else if(kind.equals("AGST REF")||kind.equals("AGSTREF")||kind.equals("AGAINST REF"))againstReference=true;}}
+                }
+                boolean exactPurchaseHeader="Purchase".equalsIgnoreCase(type)&&headerParty&&(equalsNormalized(firstText(v,"REFERENCE"),bill)||equalsNormalized(firstText(v,"VOUCHERNUMBER"),bill))&&Math.abs(java.time.temporal.ChronoUnit.DAYS.between(invoice.getInvoiceDate(),date))<=2;
+                // Some GST journals identify the invoice in the voucher header without a New Ref.
+                // Exact supplier/reference/date are required; an Against Ref is never a header fallback.
+                boolean journalType=normalize(type).equals("JOURNAL")||normalize(type).endsWith(" JOURNAL");
+                boolean exactJournalHeader=journalType&&!againstReference&&headerParty&&(equalsNormalized(firstText(v,"REFERENCE"),bill)||equalsNormalized(firstText(v,"VOUCHERNUMBER"),bill))&&Math.abs(java.time.temporal.ChronoUnit.DAYS.between(invoice.getInvoiceDate(),date))<=2;
+                if(newReference||exactPurchaseHeader||exactJournalHeader){String identity=firstText(v,"MASTERID");matches.put(identity==null?"row-"+j:identity,v);}
+            }
+            if(matches.size()>1){invoice.setProjectStatus("Multiple originating vouchers - review");continue;}
+            if(matches.isEmpty())continue;
+            Element match=matches.values().iterator().next();Set<String> centres=new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            for(Element ledger:financialAllocationNodes(match)){
+                NodeList allocations=ledger.getElementsByTagName("COSTCENTREALLOCATIONS.LIST");
+                for(int k=0;k<allocations.getLength();k++){String name=firstText((Element)allocations.item(k),"NAME");if(name!=null&&!name.trim().isEmpty())centres.add(name.trim());}
+            }
+            // A flat allocation list is supported for older Tally exports and test fixtures.
+            if(centres.isEmpty()){NodeList allocations=match.getElementsByTagName("COSTCENTREALLOCATIONS.LIST");for(int k=0;k<allocations.getLength();k++){String name=firstText((Element)allocations.item(k),"NAME");if(name!=null&&!name.trim().isEmpty())centres.add(name.trim());}}
+            invoice.setCostCentreNames(String.join("; ",centres));invoice.setProjectName(String.join("; ",centres));
+            invoice.setProjectVoucher(firstText(match,"VOUCHERTYPENAME")+" / "+firstText(match,"VOUCHERNUMBER")+" / "+firstText(match,"DATE"));
+            invoice.setProjectStatus(centres.isEmpty()?"No cost-centre allocation returned for matched voucher":centres.size()>1?"Multiple cost centres (bill amount shown once)":"Matched Cost Centres allocation");
+        }
+    }
+
+    void applyProjectHierarchy(List<Invoice> invoices,CostCentreSnapshot hierarchy){
+        Map<String,CostCentreNode> nodes=new HashMap<>();Set<String> knownSites=new HashSet<>();for(CostCentreSite site:hierarchy.sites()){knownSites.add(normalize(site.siteName()));for(CostCentreNode node:site.costCentres())nodes.put(normalize(node.name()),node);}
+        for(Invoice invoice:invoices){
+            if(invoice.getCostCentreNames()==null||invoice.getCostCentreNames().isEmpty())continue;
+            Set<String> projects=new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);boolean unresolved=false;
+            for(String leaf:invoice.getCostCentreNames().split("; ")){
+                String current=leaf;Set<String> visited=new HashSet<>();
+                while(true){
+                    if(!visited.add(normalize(current))){unresolved=true;break;}
+                    CostCentreNode node=nodes.get(normalize(current));if(node==null){if(current.equals(leaf)&&!knownSites.contains(normalize(current)))unresolved=true;break;}
+                    String parent=cleanCostCentreParent(node.parent());current=node.name();if(parent==null)break;current=parent;
+                }
+                projects.add(current);
+            }
+            invoice.setProjectName(String.join("; ",projects));
+            invoice.setProjectStatus(unresolved?"Cost centre found; project hierarchy needs review":projects.size()>1?"Multiple projects (bill amount shown once)":"Matched via Cost Centres hierarchy");
+        }
+    }
     private String post(String xml) throws Exception { return request(xml, 60000); }
-    private String request(String xml, int timeout) throws Exception {
+    private synchronized String request(String xml, int timeout) throws Exception {
         java.net.HttpURLConnection connection = (java.net.HttpURLConnection) new java.net.URL(serverUrl).openConnection();
         connection.setConnectTimeout(3000);
         connection.setReadTimeout(timeout);
@@ -963,7 +1185,7 @@ public class TallyLiveService {
     private String buildOutstandingBillsRequest() {
         String companyVariable = companyName == null || companyName.codePoints().allMatch(Character::isWhitespace) ? "" :
                 "<SVCURRENTCOMPANY>" + escapeXml(companyName) + "</SVCURRENTCOMPANY>";
-        return String.format("<ENVELOPE>\n  <HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>CashflowOutstandingBills</ID></HEADER>\n  <BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>%s</STATICVARIABLES>\n    <TDL><TDLMESSAGE><COLLECTION NAME=\"CashflowOutstandingBills\" ISMODIFY=\"No\">\n      <TYPE>Bill</TYPE>\n      <FETCH>Name,Parent,BillDate,BillCreditPeriod,IsAdvance,ClosingBalance</FETCH>\n    </COLLECTION></TDLMESSAGE></TDL>\n  </DESC></BODY>\n</ENVELOPE>\n", companyVariable);
+        return String.format("<ENVELOPE>\n  <HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>CashflowOutstandingBills</ID></HEADER>\n  <BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>%s</STATICVARIABLES>\n    <TDL><TDLMESSAGE><COLLECTION NAME=\"CashflowOutstandingBills\" ISMODIFY=\"No\">\n      <TYPE>Bill</TYPE><BELONGSTO>Yes</BELONGSTO>\n      <FETCH>Name,Parent,BillDate,BillCreditPeriod,IsAdvance,ClosingBalance</FETCH>\n    </COLLECTION></TDLMESSAGE></TDL>\n  </DESC></BODY>\n</ENVELOPE>\n", companyVariable);
     }
 
     private String buildGroupsRequest() {
@@ -1017,7 +1239,7 @@ public class TallyLiveService {
     private String buildAllCostCentreVoucherRequest() {
         String companyVariable = companyName == null || companyName.codePoints().allMatch(Character::isWhitespace) ? "" :
                 "<SVCURRENTCOMPANY>" + escapeXml(companyName) + "</SVCURRENTCOMPANY>";
-        return String.format("<ENVELOPE>\n  <HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>CashflowAllCostCentreVouchers</ID></HEADER>\n  <BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>%s</STATICVARIABLES>\n    <TDL><TDLMESSAGE>\n      <COLLECTION NAME=\"CashflowAllCostCentreVouchers\" ISMODIFY=\"No\">\n        <TYPE>Voucher</TYPE>\n        <FETCH>MasterID,GUID,Date,VoucherTypeName,VoucherNumber,Reference,PartyLedgerName,PartyName,Narration,IsCancelled,IsOptional,AllLedgerEntries.LedgerName,AllLedgerEntries.CategoryAllocations.*,AllInventoryEntries.AccountingAllocations.LedgerName,AllInventoryEntries.AccountingAllocations.CategoryAllocations.*</FETCH>\n      </COLLECTION>\n    </TDLMESSAGE></TDL>\n  </DESC></BODY>\n</ENVELOPE>\n", companyVariable);
+        return String.format("<ENVELOPE>\n  <HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>CashflowAllCostCentreVouchers</ID></HEADER>\n  <BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>%s</STATICVARIABLES>\n    <TDL><TDLMESSAGE>\n      <COLLECTION NAME=\"CashflowAllCostCentreVouchers\" ISMODIFY=\"No\">\n        <TYPE>Voucher</TYPE>\n        <FETCH>MasterID,GUID,Date,VoucherTypeName,VoucherNumber,Reference,PartyLedgerName,PartyName,Narration,IsCancelled,IsOptional,%s</FETCH>\n      </COLLECTION>\n    </TDLMESSAGE></TDL>\n  </DESC></BODY>\n</ENVELOPE>\n", companyVariable, costCentreAllocationFetch());
     }
 
     String buildCostCentreSummaryRequest(String costCentre, LocalDate fromDate, LocalDate toDate) {

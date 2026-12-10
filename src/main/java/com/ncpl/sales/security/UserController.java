@@ -29,6 +29,16 @@ public class UserController {
     @Autowired
     private UserService userService;
 
+    @Autowired
+    private com.ncpl.sales.service.UserAuditService userAuditService;
+
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyAuthority('ADMIN','SUPER ADMIN','USER_MANAGEMENT_VIEW','USER_MANAGEMENT_EDIT')")
+    @GetMapping("/api/users/audit")
+    @ResponseBody
+    public List<com.ncpl.sales.model.UserAudit> getUserAuditHistory() {
+        return userAuditService.history();
+    }
+
     @GetMapping("/login")
     public String login(Model model, String error, User user,
             HttpServletRequest request) throws JsonProcessingException {
@@ -127,6 +137,7 @@ public class UserController {
             user.setName(name == null ? user_name : name);
 
             User savedUser = userService.saveUser(user);
+            userAuditService.log(savedUser, "CREATE", "Role: " + role + "; Status: " + (savedUser.isEnabled() ? "ACTIVE" : "INACTIVE"));
             return ResponseEntity.status(HttpStatus.CREATED).body(savedUser);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Error creating user: " + e.getMessage());
@@ -171,6 +182,7 @@ public class UserController {
             }
         }
 
+        java.util.Map<String, String> before = com.ncpl.sales.service.UserAuditService.snapshot(existingUser);
         existingUser.setUsername(username);
         existingUser.setRole(role);
         existingUser.setNumber(number);
@@ -179,6 +191,11 @@ public class UserController {
         if (name != null) existingUser.setName(name);
 
         User updatedUser = userService.updateUser(existingUser);
+        // logged before any self-logout below, while the actor is still known
+        String changes = com.ncpl.sales.service.UserAuditService.changes(before, updatedUser);
+        if (!changes.isEmpty()) {
+            userAuditService.log(updatedUser, "UPDATE", changes);
+        }
 
         // If the same user is being deactivated, force logout the current session
         if (Boolean.FALSE.equals(enabled)) {
@@ -209,6 +226,7 @@ public class UserController {
         if (!updated) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body("User not found with ID: " + id);
         }
+        userAuditService.log(userService.getUserByUserId(id), "PASSWORD_CHANGE", "Password changed");
         return ResponseEntity.ok("Password updated successfully");
     }
 
@@ -222,6 +240,7 @@ public class UserController {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body("User not found with ID: " + id);
             }
             userService.deleteUser(id);
+            userAuditService.log(existingUser, "DELETE", "User deleted. Role: " + existingUser.getRole());
             return ResponseEntity.ok("User deleted successfully with ID: " + id);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Error deleting user: " + e.getMessage());

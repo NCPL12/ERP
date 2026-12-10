@@ -152,6 +152,42 @@ function loadUsers() {
 	});
 }
 
+function showUserHistory() {
+	$.ajax({
+		url: api.USER_MANAGEMENT_AUDIT,
+		type: 'GET',
+		success: function (rows) {
+			var text = $.fn.dataTable.render.text();
+			var column = function (name) {
+				return { data: name, defaultContent: '', render: text };
+			};
+			$('#userHistoryTable').DataTable({
+				destroy: true,
+				data: rows,
+				autoWidth: false,
+				order: [],
+				columns: [
+					{
+						data: 'actionPerformed',
+						render: function (value, type) {
+							return type === 'display' || type === 'filter' ? new Date(value).toLocaleString('en-IN') : value;
+						}
+					},
+					column('username'),
+					column('action'),
+					column('description'),
+					column('performedBy'),
+					column('ipAddress')
+				]
+			});
+			$('#userHistoryModal').modal('show');
+		},
+		error: function (xhr) {
+			alert("Unable to load audit history. Status: " + xhr.status);
+		}
+	});
+}
+
 function isValidMobileNumber(mobile) {
 	if (!mobile) {
 		return true;

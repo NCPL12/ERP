@@ -22,6 +22,9 @@ var pageContext = '${pageContext.request.contextPath}';
 				<div class="card">
 					<div class="card-header">
 						<div class="card-tools">
+							<button type="button" class="btn btn-secondary btn-sm mr-1" onclick="showUserHistory()">
+								<i class="fas fa-history"></i> Audit History
+							</button>
 							<button type="button" class="btn btn-primary btn-sm" onclick="addNewUser()">
 								<i class="fas fa-plus"></i> Add User
 							</button>
@@ -103,6 +106,37 @@ var pageContext = '${pageContext.request.contextPath}';
 			<div class="modal-footer bg-light">
 				<button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times"></i> Cancel</button>
 				<button type="button" class="btn btn-primary" onclick="updatePassword()"><i class="fas fa-lock"></i> Change Password</button>
+			</div>
+		</div>
+	</div>
+</div>
+
+<!-- AUDIT HISTORY MODAL -->
+<div class="modal fade" id="userHistoryModal" tabindex="-1" role="dialog" aria-labelledby="userHistoryModalLabel" aria-hidden="true">
+	<div class="modal-dialog modal-xl" role="document">
+		<div class="modal-content">
+			<div class="modal-header bg-light">
+				<h5 class="modal-title" id="userHistoryModalLabel">User Audit History</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body table-responsive">
+				<table id="userHistoryTable" class="table table-bordered table-striped" style="width:100%">
+					<thead>
+						<tr>
+							<th>Date &amp; Time</th>
+							<th>User</th>
+							<th>Action</th>
+							<th>Details</th>
+							<th>Done By</th>
+							<th>IP Address</th>
+						</tr>
+					</thead>
+				</table>
+			</div>
+			<div class="modal-footer bg-light">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times"></i> Close</button>
 			</div>
 		</div>
 	</div>

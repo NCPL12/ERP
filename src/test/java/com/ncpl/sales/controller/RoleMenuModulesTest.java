@@ -79,9 +79,17 @@ public class RoleMenuModulesTest {
 		List<String> names = grid.stream().map(row -> (String) row.get("module")).collect(Collectors.toList());
 		assertEquals(13, names.size());
 		assertTrue(names.contains("PARTY"));
+		assertTrue(names.contains("CASHFLOW_ANALYZER"));
 		assertFalse(names.contains("COMPANY_ASSETS"));
 		assertFalse(names.contains("WORK_ORDER"));
 		assertFalse(names.contains("NON_BILLABLE"));
+	}
+
+	@Test
+	public void cashflowAccessIsManagedAsAViewOnlyModule() {
+		assertTrue(Module.CASHFLOW_ANALYZER.inMenu());
+		assertFalse(Module.CASHFLOW_ANALYZER.editable());
+		assertFalse(Module.CASHFLOW_ANALYZER.deletable());
 	}
 
 	@Test

@@ -445,13 +445,15 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
                                    <c:if test="${not empty tallyPoReviewMessage}"><div class="alert alert-success py-2"><c:out value="${tallyPoReviewMessage}" /></div></c:if>
                                    <c:if test="${not empty tallyPoReviewError}"><div class="alert alert-danger py-2"><c:out value="${tallyPoReviewError}" /></div></c:if>
                                    <p class="text-muted mb-2">Tally purchase and GST ledgers are selected automatically from each ERP PO and item master.</p>
-								   <small id="tallyPoConnectionStatus" class="form-text text-info">Checking Tally connection...</small>
+								   <div class="form-group row mb-1"><label for="tallyPoNumbers" class="col-sm-2 col-form-label">PO No.</label><div class="col-sm-10"><input type="text" autocomplete="off" name="poNumbers" id="tallyPoNumbers" placeholder="e.g. 7687, 7841, 7767 (ERP version overwrites Tally)" class="form-control"></div></div>
+									   <small id="tallyPoConnectionStatus" class="form-text text-info">Checking Tally connection...</small>
 								 </div>
 								 <div class="card-footer d-flex justify-content-end" style="gap: 6px;">
 								  <button type="button" id="checkTallyPo" class="btn btn-default btn-sm"><i class="fa fa-fw fa-refresh"></i> Check Tally</button>
 								  <security:authorize access="hasAuthority('PURCHASE_EDIT')" var="canExportTally" />
                                   <button data-can-export="${canExportTally}" type="submit" formaction="${pageContext.request.contextPath}/po_list/tally/import" formmethod="post" class="btn btn-success btn-sm" ${not empty tallyOptionsError ? 'disabled' : ''}><i class='fa fa-fw fa-exchange'></i> Send to Tally</button>
-								  <button type="submit" class="btn btn-primary btn-sm"><i class='fa fa-fw fa-download'></i> Download</button>
+								  <button data-can-export="${canExportTally}" type="submit" formnovalidate formaction="${pageContext.request.contextPath}/po_list/tally/import-by-number" formmethod="post" class="btn btn-warning btn-sm" ${not empty tallyOptionsError ? 'disabled' : ''}><i class='fa fa-fw fa-exchange'></i> Force send these POs</button>
+									  <button type="submit" class="btn btn-primary btn-sm"><i class='fa fa-fw fa-download'></i> Download</button>
 								 </div>
 								 <c:if test="${not empty tallyPoImportResult}">
 								  <c:choose><c:when test="${tallyPoImportResult.total eq 0 and tallyPoImportResult.failed eq 0}"><div class="alert alert-info m-2">No purchase orders to send for this date range. Total: 0 | Imported: 0 | Skipped: 0 | Failed: 0</div></c:when><c:otherwise><div class="alert alert-info m-2">Total: ${tallyPoImportResult.total} | Imported: ${tallyPoImportResult.imported} | Skipped: ${tallyPoImportResult.skipped} | Failed: ${tallyPoImportResult.failed}</div></c:otherwise></c:choose>

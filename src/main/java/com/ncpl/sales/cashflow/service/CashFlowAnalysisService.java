@@ -323,24 +323,28 @@ public class CashFlowAnalysisService {
      */
     private OverdueInvoiceDTO createOverdueDTO(Invoice invoice, LocalDate currentDate) {
         long daysOverdue = ChronoUnit.DAYS.between(invoice.getDueDate(), currentDate);
-        return new OverdueInvoiceDTO(
+         OverdueInvoiceDTO dto = new OverdueInvoiceDTO(
                 invoice.getInvoiceNumber(),
                 normalizeDisplayName(invoice.getCustomerName()),
                 BigDecimal.valueOf(invoice.getInvoiceValue()),
                 invoice.getDueDate(),
                 daysOverdue
         );
+        dto.setRetention(RetentionLedgerClassifier.isRetentionRecord(invoice));
+        return dto;
     }
 
     private UpcomingInvoiceDTO createUpcomingDTO(Invoice invoice, LocalDate currentDate) {
         long daysUntilDue = ChronoUnit.DAYS.between(currentDate, invoice.getDueDate());
-        return new UpcomingInvoiceDTO(
+         UpcomingInvoiceDTO dto = new UpcomingInvoiceDTO(
                 invoice.getInvoiceNumber(),
                 normalizeDisplayName(invoice.getCustomerName()),
                 BigDecimal.valueOf(invoice.getInvoiceValue()),
                 invoice.getDueDate(),
                 Math.max(0, daysUntilDue)
         );
+        dto.setRetention(RetentionLedgerClassifier.isRetentionRecord(invoice));
+        return dto;
     }
 
     private String normalizeNameForKey(String name) {

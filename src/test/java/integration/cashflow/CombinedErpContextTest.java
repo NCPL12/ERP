@@ -17,7 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @ActiveProfiles("h2")
 @SpringBootTest(classes=com.ncpl.sales.SalesApp.class, properties={
-    "spring.datasource.url=jdbc:h2:mem:combinederp;DB_CLOSE_DELAY=-1;MODE=MySQL",
+    "spring.datasource.url=jdbc:h2:mem:combinederp;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;MODE=MySQL",
     "spring.datasource.username=sa", "spring.datasource.password=", "cashflow.tally.sync.enabled=false",
     "tallyUrl=http://127.0.0.1:1", "spring.main.allow-bean-definition-overriding=false"})
 @Import(CombinedErpContextTest.DisableScheduledJobs.class)
@@ -130,5 +130,37 @@ class CombinedErpContextTest {
             .with(user("admin").authorities(() -> "ADMIN"))).andExpect(status().isForbidden());
         mvc.perform(post(route+"/export").contextPath("/ncpl-sales").contentType("application/json").content("[]")
             .with(csrf()).with(user("admin").authorities(() -> "ADMIN"))).andExpect(status().isOk());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void latestReportsReconcileRetentionAndExportInsideErp() throws Exception {
+        com.ncpl.sales.cashflow.repository.InvoiceRepository invoices=context.getBean(com.ncpl.sales.cashflow.repository.InvoiceRepository.class);
+        invoices.deleteAll();
+        java.time.LocalDate today=java.time.LocalDate.now();
+        com.ncpl.sales.cashflow.entity.InvoiceEntity customer=new com.ncpl.sales.cashflow.entity.InvoiceEntity("Test Customer","R-LATEST",today,today.plusDays(60),
+            new java.math.BigDecimal("100"),com.ncpl.sales.cashflow.entity.InvoiceEntity.InvoiceType.INFLOW,"TALLY");
+        com.ncpl.sales.cashflow.entity.InvoiceEntity vendor=new com.ncpl.sales.cashflow.entity.InvoiceEntity("Test Vendor","P-LATEST",today.minusDays(40),today.minusDays(40),
+            new java.math.BigDecimal("50"),com.ncpl.sales.cashflow.entity.InvoiceEntity.InvoiceType.OUTFLOW,"TALLY");
+        com.ncpl.sales.cashflow.entity.InvoiceEntity retention=new com.ncpl.sales.cashflow.entity.InvoiceEntity("Project Holdback",null,null,null,
+            new java.math.BigDecimal("25"),com.ncpl.sales.cashflow.entity.InvoiceEntity.InvoiceType.INFLOW,"TALLY");
+        retention.setRetention(true);retention.setRetentionBalanceOnly(true);
+        invoices.saveAll(java.util.Arrays.asList(customer,vendor,retention));invoices.flush();
+        org.springframework.test.web.servlet.MockMvc mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        String base="/ncpl-sales/cashflow-analyzer/api/cashflow";
+        mvc.perform(get(base+"/aging-analysis/cached").contextPath("/ncpl-sales").with(user("admin").authorities(() -> "ADMIN")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.receivables.days030").value(100))
+            .andExpect(jsonPath("$.receivableReconciliation.mainTileTotal").value(125))
+            .andExpect(jsonPath("$.receivableReconciliation.retention").value(25))
+            .andExpect(jsonPath("$.payableReconciliation.mainTileTotal").value(50));
+        for(String path:new String[]{"/aging-analysis/download?type=payables","/finance-plan/export?months=3"}) {
+            byte[] workbook=mvc.perform(get(base+path).contextPath("/ncpl-sales").with(user("admin").authorities(() -> "ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .andReturn().getResponse().getContentAsByteArray();
+            try(org.apache.poi.xssf.usermodel.XSSFWorkbook book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(workbook))) {
+                org.junit.jupiter.api.Assertions.assertTrue(book.getNumberOfSheets()>=2,"Export must contain reconciliation/detail sheets: "+path);
+            }
+        }
     }
 }

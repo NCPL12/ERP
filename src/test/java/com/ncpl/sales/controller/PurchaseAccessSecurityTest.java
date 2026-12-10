@@ -87,7 +87,7 @@ public class PurchaseAccessSecurityTest {
 
         loginWith("PURCHASE_VIEW");
         assertDenied(() -> controller.displayEditPurchaseOrder("PO1", new ExtendedModelMap()));
-        assertDenied(() -> controller.savePurchaseOrder(order, new MockHttpServletRequest(), new RedirectAttributesModelMap()));
+        assertDenied(() -> controller.savePurchaseOrder(order, new MockHttpServletRequest(), new RedirectAttributesModelMap(), null));
         assertDenied(() -> controller.uploadExcel(emptyFile));
         assertDenied(() -> controller.deleteItem(7));
         assertDenied(() -> controller.updatePoArchive("PO1"));
@@ -96,7 +96,7 @@ public class PurchaseAccessSecurityTest {
         loginWith("PURCHASE_EDIT");
         assertEquals(400, controller.uploadExcel(emptyFile).getStatusCodeValue());
         assertEquals("redirect:/purchase", controller.savePurchaseOrder(order,
-                new MockHttpServletRequest(), new RedirectAttributesModelMap()));
+                new MockHttpServletRequest(), new RedirectAttributesModelMap(), null));
         controller.updatePoArchive("PO1");
         controller.updatePoUnArchive("PO1");
         verify(orders).savePurchaseOrder(any(PurchaseOrder.class), isNull(), isNull());

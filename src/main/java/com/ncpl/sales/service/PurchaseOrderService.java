@@ -229,6 +229,29 @@ public class PurchaseOrderService {
 	}
 
 	//Get purchase order by id
+	private Map<String, String> openedRows(PurchaseOrder order) {
+		Map<String, String> rows = new java.util.LinkedHashMap<>();
+		if (order.getItems() != null) {
+			for (PurchaseItem i : order.getItems()) {
+				rows.put(String.valueOf(i.getPurchase_item_id()), com.ncpl.sales.util.OpenedState.row(i.getDescription(),
+						i.getModelNo(), i.getPoDescription(), i.getHsnCode(), i.getQuantity(), i.getUnitPrice(),
+						i.getAmount(), i.getGstRate(), i.getLrNum(),
+						i.getDelivaryDate() == null ? null : i.getDelivaryDate().getTime()));
+			}
+		}
+		return rows;
+	}
+
+	/** Goes into the edit screen, to be compared when it is submitted. */
+	public String openedState(PurchaseOrder order) {
+		return com.ncpl.sales.util.OpenedState.encode(openedRows(order));
+	}
+
+	public boolean changedSinceOpened(String poNumber, String opened, java.util.Collection<String> submittedIds) {
+		Optional<PurchaseOrder> order = purchaseRepo.findById(poNumber);
+		return order.isPresent() && com.ncpl.sales.util.OpenedState.changed(opened, openedRows(order.get()), submittedIds);
+	}
+
 	public Optional<PurchaseOrder> findById(String purchaseOrderId) {
 		Optional<PurchaseOrder> po = purchaseRepo.findById(purchaseOrderId);
 		return po;

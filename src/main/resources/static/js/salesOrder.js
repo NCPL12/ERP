@@ -1,3 +1,60 @@
+/* ---- Payment terms (step 2 of the Billing and Shipping popup) ---- */
+var PT_FIELDS = {adv: "ptAdvance", tds: "ptTds", sup: "ptSupply", ins: "ptInstall", tst: "ptTesting", hov: "ptHandover", ret: "ptRetention"};
+function ptTotal(){
+	var t = 0;
+	$.each(PT_FIELDS, function(k, id){ t += parseFloat($("#" + id).val()) || 0; });
+	return Math.round(t * 100) / 100;
+}
+function ptValid(){
+	return ptTotal() === 100 && $("#ptPeriod").val() !== "";
+}
+function ptRefresh(){
+	var t = ptTotal();
+	$("#ptTotal").text(t);
+	$("#ptTotalMsg").text(t === 100 ? "\u2713" : (t > 100 ? "exceeds 100" : "must be 100"))
+		.css("color", t === 100 ? "#28a745" : "#dc3545");
+	$("#saveSoBtn").prop("disabled", !ptValid());
+}
+/* Posted as the "paymentTerms" JSON param; the server saves it in tbl_so_payment_terms. */
+function ptSerialize(){
+	var o = {};
+	$.each(PT_FIELDS, function(k, id){ o[k] = parseFloat($("#" + id).val()) || 0; });
+	o.days = parseInt($("#ptPeriod").val(), 10) || 0;
+	o.pdc = $("#ptPdc").is(":checked");
+	return JSON.stringify(o);
+}
+function ptLoad(o){
+	$.each(PT_FIELDS, function(k, id){ $("#" + id).val(o && o[k] ? o[k] : ""); });
+	$("#ptPeriod").val(o && o.days ? String(o.days) : "");
+	$("#ptPdc").prop("checked", !!(o && o.pdc));
+	ptRefresh();
+}
+/* Edit screen: fetch the saved terms of this SO (none for SOs created before the table existed). */
+function ptLoadFor(soId){
+	if(!soId){ ptLoad(null); return; }
+	$.ajax({url: api.SO_PAYMENT_TERMS + soId + "/payment-terms", type: "GET"})
+		.done(ptLoad)
+		.fail(function(){ ptLoad(null); });
+}
+function soShowStep(n){
+	$("#soStep1").toggle(n === 1);
+	$("#soStep2").toggle(n === 2);
+	$("#soAddressSlectionPopup .modal-dialog").toggleClass("soPayStep", n === 2); // narrower dialog for the compact form
+	$("#soNextBtn").toggle(n === 1);
+	$("#soBackBtn, #saveSoBtn").toggle(n === 2);
+	if(n === 2){ ptRefresh(); }
+}
+$(document).on("input change", ".ptInput, #ptPeriod", ptRefresh);
+$(document).on("click", "#soBackBtn", function(){ soShowStep(1); });
+$(document).on("click", "#soNextBtn", function(){
+	if(!$("#shippingAddressDropdown").val()){
+		$.error("Please select shipping address");
+		return;
+	}
+	soShowStep(2);
+});
+/* ---- end payment terms ---- */
+
 /**
  *
  */
@@ -39,8 +96,8 @@ $(function(){
 		canEditLockedQty = !!(r && r.allowed);
 		if(canEditLockedQty){
 			$("#salesTable").addClass("amd-on");
-			// totals rows sit after the two AMDQTY/Total QTY columns, so widen their spacer
-			$("#table-footer td[colspan='6']").attr("colspan", 8);
+			// totals rows sit after the AMDQTY column, so widen their spacer
+			$("#table-footer td[colspan='6']").attr("colspan", 7);
 			if(!$("#salesItemId0").val()){ applyAmdColumn(0); }
 		}
 	});
@@ -189,6 +246,7 @@ $(document).ready(function () {
 		 $(document).on('change','#clientPoFile',function(){
 			var f = this.files && this.files[0];
 			$("#clientPoFileLabel").text(f ? f.name : "Choose PDF");
+			window.clientPoPdfVerified = false;
 			if(f && f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)){
 				$.error("Client PO file must be a PDF");
 				$(this).val("");
@@ -339,7 +397,6 @@ $(document).on("blur", ".unitPrice,.servicePrice", function (e) {
 	    columns += '<td width="5%"><input type="text" class="form-control PositionofTextbox" id="servicehsnCode'+ arraycount +'" name="items['+arraycount+'].servicehsnCode" path="items['+arraycount+'].servicehsnCode"/></td>';
 	    columns += '<td width="8%"><input type="text" class="form-control PositionofTextbox qty" id="qty'+ arraycount +'" name="items['+arraycount+'].quantity" path="items['+arraycount+'].qty" value="0"/><span id="qtyDiv'+arraycount+'"></span></td>';
 	    columns += '<td width="6%" class="amd-col"><input type="text" class="form-control PositionofTextbox amdQty alignright" id="amdQty'+ arraycount +'" name="items['+arraycount+'].amendedQuantity" value="0"/></td>';
-	    columns += '<td width="7%" class="amd-col"><input type="text" class="form-control PositionofTextbox totalQty alignright" id="totalQty'+ arraycount +'" readonly="readonly" value="0"/></td>';
 	    columns += '<td width="7%"><select class="form-control PositionofTextbox unit" id="unit'+arraycount+'" name="items['+arraycount+'].unit" path="items['+arraycount+'].unit" ><option value="">Select Unit:</option></select><span id="unitDiv'+arraycount+'"></span></td>';
 	    columns += '<td width="9%"><input type="text" class="form-control PositionofTextbox unitPrice alignright"  id="unitPrice'+ arraycount +'" name="items['+arraycount+'].unitPrice" path="items['+arraycount+'].unitPrice"  value="0.0"/><span id="unitPriceDiv'+arraycount+'"></span></td>';
 	    columns += '<td width="9%"><input type="text" class="form-control PositionofTextbox servicePrice alignright"  id="servicePrice'+ arraycount +'" name="items['+arraycount+'].servicePrice" path="items['+arraycount+'].serivicePrice"  value="0.0"/><span id="servicePriceDiv'+arraycount+'"></span></td>';
@@ -1034,75 +1091,42 @@ function designTable2Json(){
 	//delete sales Order
 	function deleteSalesOrder(){
 	$("#salesTable").on("click", ".deleteButton", function() {
-		let salesItemIdTd = $(this).closest("tr").find("td")[12];
-		let salesItemId=$(salesItemIdTd).find("input").val();
-		if(salesItemId!=""){
-			getDesignList(salesItemId,salesItemIdTd);
-
+		let $row = $(this).closest("tr");
+		// find the id by name: counting cells breaks whenever a column is added
+		let salesItemId = $row.find("input[id^=salesItemId]").val();
+		if(salesItemId){
+			getDesignList(salesItemId, $row);
 		}else{
-			 $(this).closest("tr").remove();
-			adjustIndex();
-			recalculateTotals();
+			removeSalesRow($row);
 		}
 	});
 	}
 
+	function removeSalesRow($row){
+		$row.remove();
+		adjustIndex();
+		recalculateTotals();
+	}
+
+	// Row code looks elements up by "name + row number", so renumber every one of them.
 	function adjustIndex(){
-		$('#salesTable tbody').find('tr').each(function (index) {
-			let prev=index-1;
-			let firstTdElement = $(this).find('td')[0];
-			$(firstTdElement).find('input').attr('name','items['+index+'].slNo');
-			$(firstTdElement).find('input').attr('path','items['+index+'].slNo');
-			$(firstTdElement).find('input').attr('id','slNo'+ index);
-			let secondTdElement=$(this).find('td')[1];
-			$(secondTdElement).find('input').attr('name','items['+index+'].description');
-			$(secondTdElement).find('input').attr('path','items['+index+'].description');
-			$(secondTdElement).find('input').attr('id','description'+ index);
-			let thirdTdElement=$(this).find('td')[2];
-			$(thirdTdElement).find('input').attr('name', 'items['+index+'].modelNo');
-			$(thirdTdElement).find('input').attr('path', 'items['+index+'].modelNo');
-			$(thirdTdElement).find('input').attr('id', 'modelNo'+index);
-			let forthTdElement=	$(this).find('td')[3];
-			$(forthTdElement).find('input').attr('name', 'items['+index+'].hsnCode');
-			$(forthTdElement).find('input').attr('path', 'items['+index+'].hsnCode');
-			$(forthTdElement).find('input').attr('id', 'hsnCode'+index);
-			let fifthTdElement=$(this).find('td')[4];
-			$(fifthTdElement).find('input').attr('name', 'items['+index+'].servicehsnCode');
-			$(fifthTdElement).find('input').attr('path', 'items['+index+'].servicehsnCode');
-			$(fifthTdElement).find('input').attr('id', 'servicehsnCode'+index);
-			let sixthTdElement=$(this).find('td')[5];
-			$(sixthTdElement).find('input').attr('name', 'items['+index+'].quantity');
-			$(sixthTdElement).find('input').attr('path', 'items['+index+'].quantity');
-			$(sixthTdElement).find('input').attr('id', 'qty'+index);
-			let seventhTdElement=$(this).find('td')[6];
-			$(seventhTdElement).find('select').attr('name', 'items['+index+'].unit');
-			$(seventhTdElement).find('select').attr('path', 'items['+index+'].unit');
-			$(seventhTdElement).find('select').attr('id', 'unit'+index);
-			$(seventhTdElement).find('select').select2({ dropdownAutoWidth: true });
-	        let eighthTdElement=$(this).find('td')[7];
-	        $(eighthTdElement).find('input').attr('name', 'items['+index+'].unitPrice');
-	        $(eighthTdElement).find('input').attr('path', 'items['+index+'].unitPrice');
-	        $(eighthTdElement).find('input').attr('id', 'unitPrice'+index);
-	        let ninethTdElement=$(this).find('td')[8];
-	        $(ninethTdElement).find('input').attr('name', 'items['+index+'].servicePrice');
-	        $(ninethTdElement).find('input').attr('path', 'items['+index+'].servicePrice');
-	        $(ninethTdElement).find('input').attr('id', 'servicePrice'+index);
-			let tenthTdElement=$(this).find('td')[9];
-			$(tenthTdElement).find('input').attr('name', 'items['+index+'].amount');
-			$(tenthTdElement).find('input').attr('path', 'items['+index+'].amount');
-			$(tenthTdElement).find('input').attr('id', 'amount'+index);
-			let eleventhTdElement=$(this).find('td')[11];
-		//	$(eleventhTdElement).find('input').attr('name', 'items['+index+'].amount');
-		//	$(eleventhTdElement).find('input').attr('path', 'items['+index+'].amount');
-			$(eleventhTdElement).find('input').attr('id', 'design'+index);
-			let twelthTdElement=$(this).find('td')[12];
-			$(twelthTdElement).find('input').attr('name', 'items['+index+'].id');
-			$(twelthTdElement).find('input').attr('id', 'salesItemId'+index);
+		$('#table-body > tr').each(function (index) {
+			$(this).find('[id], [name], [path]').each(function () {
+				var $el = $(this);
+				$.each(["id", "name", "path"], function (i, attr) {
+					var old = $el.attr(attr);
+					if (old) {
+						$el.attr(attr, attr === "id" ? old.replace(/^([A-Za-z]+)\d+$/, "$1" + index)
+							: old.replace(/^items\[\d+\]/, "items[" + index + "]"));
+					}
+				});
+			});
+			$(this).find('select.unit.select2-hidden-accessible').select2({ dropdownAutoWidth: true });
 		});
 	}
 
 	//ajax call to get all the design item list
-	function getDesignList(salesItemId,salesItemIdTd){
+	function getDesignList(salesItemId, $row){
 		$.ajax({
 			method :'GET',
 			url:api.DESIGN_LIST + "?salesItemId=" + salesItemId,
@@ -1124,10 +1148,7 @@ function designTable2Json(){
 						},
 						callback: function (result) {
 							if(result){
-								deleteSalesItemById(salesItemId);
-								$(salesItemIdTd).closest("tr").remove();
-								adjustIndex();
-								recalculateTotals();
+								deleteSalesItemById(salesItemId, $row);
 							}
 						}
 					});
@@ -1146,11 +1167,15 @@ function designTable2Json(){
 	}
 
 
-	function deleteSalesItemById(salesItemId){
+	function deleteSalesItemById(salesItemId, $row){
 		$.ajax({
 			type : "POST",
 			url : api.DELETE_SALESITEM +"?salesItemId="+salesItemId,
 			success : function(response) {
+				// the row leaves the screen only once the server has deleted the item
+				removeSalesRow($row);
+				// design buttons are bound by row number, so bind the shifted rows again
+				checkForDcExistsBulk($("#table-body input[id^=salesItemId]").map(function(){ return this.value || null; }).get());
 				$.success("SalesItem Deleted");
 				$("#salesTable").trigger("click");
 			},
@@ -1160,7 +1185,7 @@ function designTable2Json(){
 				}
 			},
 			error : function(e) {
-				console.log(e);
+				if(e.status!=500){ $.error(e.responseText || "Could not delete the item (" + e.status + ")"); }
 			}
 		});
 	}
@@ -1275,7 +1300,7 @@ function designTable2Json(){
 			if(partyId!=""&& checkDuplicate==false){
 				if(clientPoDate!="" && checkDuplicate==false){
 					if(clientPoNumber!="" && checkDuplicate==false){
-							$("#soAddressSlectionPopup").modal("show");
+							soShowStep(1); $("#soAddressSlectionPopup").modal("show");
 
 						 getBillingAddressTermsAndCondition(partyId);
 						 getAllPartyList();
@@ -1356,7 +1381,7 @@ function designTable2Json(){
 				$('#deliveryDropdown').select2(salesOrderObj, {id: salesOrderObj.delivery, a_key:salesOrderObj.delivery});
 				$("#warrantyDropdown").val(salesOrderObj.warranty);
 				$('#warrantyDropdown').select2(salesOrderObj, {id: salesOrderObj.warranty, a_key:salesOrderObj.warranty});
-				$("#otherTermsAndCondition").val(salesOrderObj.otherTermsAndConditions);
+				$("#otherTermsAndConditions").val(salesOrderObj.otherTermsAndConditions || ""); ptLoadFor(salesOrderObj.id);
 
 
 			}else{
@@ -1709,6 +1734,7 @@ $("#shippingAddressDropdown").change();
 
 	//on click of save button in popup set shipping address billing address and other T&D values to hidden field and submit form with those values
 	$(document).on("click","#saveSoBtn",function(e){
+		if(!ptValid()){ $.error("Payment terms must total 100% and a payment period must be selected"); e.preventDefault(); return; }
 
 		$('#salesTable > tbody  > tr > td > select.unit').each(function (index, input) {
 			$("#salesTable >tbody").find("tr:eq("+index+")").find("input,select,button").attr("disabled",false);
@@ -1716,7 +1742,8 @@ $("#shippingAddressDropdown").change();
 
 		var shippingAddress = $("#shippingAddressDropdown").val();
 		var billingAddress = $("#billingAddressDropdown").val();
-		var otherTAndC=$.trim($("#otherTermsAndCondition").val());
+		var otherTAndC=$("#otherTermsAndConditions").val() || ""; // free-text field kept as-is (box removed)
+		$("#paymentTerms").val(ptSerialize());
 		var modeOfPayment = $("#modeOfPaymentDropdown").val();
 		var jurisdiction = $("#jurisdictionDropdown").val();
 		var freight = $("#freightDropdown").val();
@@ -1766,7 +1793,70 @@ $("#shippingAddressDropdown").change();
 	$(document).on('submit', '#salesOrderForm1', function(e) {
 		$("#taxDropDown").attr("disabled",false);
 		submitFormValidation(e);
+		if(!e.isDefaultPrevented() && $("#openedState").val()
+				&& changedByOthers("salesOrder/changed", $("#soId").val(), $(this).find("input[name$='.id'][name^='items']"))){
+			e.preventDefault();
+			return;
+		}
 		isDirty = false;
+		// With a PDF attached, PO number / party / amount must match its text before the SO is saved.
+		var pdfEl = $("#clientPoFile")[0];
+		if(!e.isDefaultPrevented() && pdfEl && pdfEl.files.length > 0 && !window.clientPoPdfVerified){
+			e.preventDefault();
+			var fd = new FormData();
+			fd.append("file", pdfEl.files[0]);
+			fd.append("poNumber", $("#clientPo").val() || "");
+			fd.append("soId", $("#soId").val() || "");
+			fd.append("partyId", $("#party").val() || $("#partyDropDown").val() || "");
+			fd.append("total", String($("#total").val()).replace(/,/g,"") || 0);
+			fd.append("grandTotal", String($("#grandTotal").val()).replace(/,/g,"") || 0);
+			var form = this;
+			$.ajax({url: api.CLIENT_PO_VERIFY, type: 'POST', data: fd, processData: false, contentType: false,
+				success: function(res){
+						var errs = res && res.errors;
+						var d = res && res.discrepancy;
+						if(d && !(errs && errs.length)){
+							// Only the amount differs: show both values; OK proceeds and mails the configured people.
+							var fmt = function(n){ return Number(n).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2}); };
+							bootbox.confirm({
+								title: "Amount mismatch",
+								closeButton: false,
+								size: "small",
+								message: "<table class='table table-sm table-bordered mb-3' style='table-layout:fixed;width:100%;margin-bottom:12px;'>"
+									+ "<colgroup><col style='width:55%'><col style='width:45%'></colgroup>"
+									+ "<tr><td style='vertical-align:middle;'>Amount in PDF</td><td style='text-align:right;white-space:nowrap;'><b>" + fmt(d.pdfAmount) + "</b></td></tr>"
+									+ "<tr><td style='vertical-align:middle;'>SO total (excl. GST)</td><td style='text-align:right;white-space:nowrap;'><b>" + fmt(d.soTotal) + "</b></td></tr>"
+									+ "<tr><td style='vertical-align:middle;'>SO grand total (with GST)</td><td style='text-align:right;white-space:nowrap;'><b>" + fmt(d.soGrandTotal) + "</b></td></tr>"
+									+ "</table><div style='text-align:left;'>Do you want to proceed? A mail will be sent to the configured person(s).</div>",
+								buttons: {confirm: {label: "OK, proceed"}, cancel: {label: "Cancel"}},
+								callback: function(ok){
+									if(ok){
+										$("<input type='hidden' name='amountDiscrepancyAck' value='true'>").appendTo(form);
+										window.clientPoPdfVerified = true;
+										form.submit();
+									}else{
+										$("#saveSoBtn").attr('disabled', false);
+									}
+								}
+							});
+							return;
+						}
+					if(errs && errs.length){
+						errs.forEach(function(m){ $.error(m); });
+						$("#clientPoFile").addClass('border-color');
+						$("#saveSoBtn").attr('disabled', false);
+					}else{
+						window.clientPoPdfVerified = true;
+						form.submit();
+					}
+				},
+				error: function(){
+					$.error("Could not verify the Client PO PDF. Please try again.");
+					$("#saveSoBtn").attr('disabled', false);
+				}
+			});
+			return;
+		}
 		/* $("#saveSoBtn", this)
 	     .attr('disabled', 'disabled');
 		 return true;

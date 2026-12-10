@@ -40,7 +40,6 @@
             <th>Description</th>
             <th class="num">Qty</th>
             <th class="num">AMDQTY</th>
-            <th class="num">Total QTY</th>
             <th>Unit</th>
           </tr>
         </thead>
@@ -55,7 +54,6 @@
               </td>
               <td class="num"><fmt:formatNumber value="${item.quantity - item.amendedQuantity}" maxFractionDigits="2"/></td>
               <td class="num"><fmt:formatNumber value="${item.amendedQuantity}" maxFractionDigits="2"/></td>
-              <td class="num"><fmt:formatNumber value="${item.quantity}" maxFractionDigits="2"/></td>
               <td><c:out value="${item.item_units.name}"/></td>
             </tr>
           </c:forEach>

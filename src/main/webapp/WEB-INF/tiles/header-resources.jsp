@@ -28,6 +28,7 @@
 
 
 <script src="${pageContext.request.contextPath}/resources/plugins/jquery/jquery.min.js"></script>
+<script src="${pageContext.request.contextPath}/resources/js/preventDoubleClick.js"></script>
 <script src="${pageContext.request.contextPath}/resources/plugins/jquery-validation/jquery.validate.js"></script>
 <script src="${pageContext.request.contextPath}/resources/plugins/jquery.custom-plugins.js"></script>
 <script src="${pageContext.request.contextPath}/resources/plugins/bootstrap/js/bootstrap.bundle.min.js"></script>

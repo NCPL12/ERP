@@ -43,6 +43,29 @@ public class Role extends TimeStampEntity {
 	@Column(name = "design_mail_username", length = 50)
 	private String designMailUsername;
 
+	// SO amount vs Client PO PDF amount discrepancy mail: on/off and comma-separated recipient usernames.
+	@Column(name = "discrepancy_mail_enabled")
+	private Boolean discrepancyMailEnabled;
+
+	@Column(name = "discrepancy_mail_usernames", length = 1000)
+	private String discrepancyMailUsernames;
+
+	public boolean isDiscrepancyMailEnabled() {
+		return Boolean.TRUE.equals(discrepancyMailEnabled);
+	}
+
+	public void setDiscrepancyMailEnabled(boolean discrepancyMailEnabled) {
+		this.discrepancyMailEnabled = discrepancyMailEnabled;
+	}
+
+	public String getDiscrepancyMailUsernames() {
+		return discrepancyMailUsernames;
+	}
+
+	public void setDiscrepancyMailUsernames(String discrepancyMailUsernames) {
+		this.discrepancyMailUsernames = discrepancyMailUsernames;
+	}
+
 	public String getDesignMailUsername() {
 		return designMailUsername;
 	}

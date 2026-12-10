@@ -156,6 +156,48 @@ $(document).on("change", "#amdMailUser, #designMailUser", function () {
 	saveSalesQtyFlag($("#salesQtyEditFlag").is(":checked"));
 });
 
+// "Configure" popup: amount-discrepancy mail on/off + which users get it, for the selected role.
+$(document).on("click", "#discrepancyConfigBtn", function () {
+	var roleId = selectedRoleId;
+	if (!roleId) { alert("Select a role first."); return; }
+	$.when(
+		$.ajax({ url: api.ROLE_API + "/mail-users", type: "GET" }),
+		$.ajax({ url: api.ROLE_API + "/" + roleId + "/discrepancy-mail", type: "GET" })
+	).done(function (usersRes, cfgRes) {
+		var chosen = cfgRes[0].usernames || [];
+		var opts = "";
+		$.each(usersRes[0], function (i, u) {
+			opts += '<option value="' + escapeHtml(u.username) + '"' + ($.inArray(u.username, chosen) >= 0 ? " selected" : "") + ">" + escapeHtml(u.label) + "</option>";
+		});
+		$("#discrepancyMailUsers").html(opts);
+		$("#discrepancyEnabled").prop("checked", !!cfgRes[0].enabled);
+		$("#discrepancyMailBox").toggle(!!cfgRes[0].enabled);
+		$("#discrepancyModal").modal("show");
+	}).fail(function (xhr) {
+		alert("Unable to load discrepancy mail setting. Status: " + xhr.status);
+	});
+});
+
+$(document).on("change", "#discrepancyEnabled", function () {
+	$("#discrepancyMailBox").toggle($(this).is(":checked"));
+});
+
+$(document).on("click", "#discrepancySaveBtn", function () {
+	$.ajax({
+		url: api.ROLE_API + "/" + selectedRoleId + "/discrepancy-mail",
+		type: "PUT",
+		traditional: true,
+		data: { enabled: $("#discrepancyEnabled").is(":checked"), usernames: $("#discrepancyMailUsers").val() || [] },
+		success: function () {
+			$("#discrepancyModal").modal("hide");
+			if ($.success) { $.success("Discrepancy mail setting saved"); }
+		},
+		error: function (xhr) {
+			alert(xhr.responseText || ("Save failed. Status: " + xhr.status));
+		}
+	});
+});
+
 function selectRole(roleId) {
 	loadSalesQtyFlag(roleId);
 	selectedRoleId = roleId;

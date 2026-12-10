@@ -151,6 +151,13 @@
     <version>5.2.0</version>
   </dependency>
 
+  <!-- OCR for scanned client PO PDFs (bundles Tesseract natives; brings PDFBox) -->
+  <dependency>
+    <groupId>net.sourceforge.tess4j</groupId>
+    <artifactId>tess4j</artifactId>
+    <version>4.5.4</version>
+  </dependency>
+
   <!-- Swagger / OpenAPI Documentation -->
   <dependency>
     <groupId>io.springfox</groupId>

@@ -29,6 +29,8 @@ response.setHeader("Pragma", "no-cache"); // HTTP 1.0.
 
 	<link rel="stylesheet" href="${pageContext.request.contextPath}/resources/css/salesOrder.css">
 	<script src="<c:url value="/resources/js/salesOrder.js" />"></script>
+	<script src="<c:url value="/resources/js/draftChooser.js" />"></script>
+	<script src="<c:url value="/resources/js/salesOrderDraft.js" />"></script>
 	<script src="${RESOURCES}js/common.js" ></script>
 
 	<c:if test="${!canDeleteSalesOrder}">
@@ -55,6 +57,7 @@ obj = obj.replace(/\&/g, "\"");
  }
  var userName=${userName};
  var role=${role};
+ var lockAllButtons = true;
  
 /* if ('${salesOrderObj}' != null && '${salesOrderObj}' != "") {
 	
@@ -123,11 +126,14 @@ obj = obj.replace(/\&/g, "\"");
 						<form:form id="salesOrderForm1" method="POST" modelAttribute="salesOrder" enctype="multipart/form-data"
 							action="${pageContext.request.contextPath}/add/salesOrder">
 							<input type="hidden" name="id" id="soId" />
+							<input type="hidden" name="draftId" id="draftId" />
+							<input type="hidden" name="openedState" id="openedState" value="<c:out value='${openedState}'/>" />
 							<input type="hidden" name="party" id="party" />
 							<input type="hidden" name="item" id="item" />
 							<input type="hidden" name="shippingAddress" id="shippingAddress" />
 							<input type="hidden" name="billingAddress" id="billingAddress" />
 							<input type="hidden" name="otherTermsAndConditions" id="otherTermsAndConditions" />
+							<input type="hidden" name="paymentTerms" id="paymentTerms" />
 							<input type="hidden" name="modeOfPayment" id="modeOfPayment" />
 							<input type="hidden" name="jurisdiction" id="jurisdiction" />
 							<input type="hidden" name="freight" id="freight" />
@@ -152,7 +158,6 @@ obj = obj.replace(/\&/g, "\"");
 										<th width="5%" rowspan="2" class="thStyle">SAC</th>
 										<th width="8%" rowspan="2" class="thStyle">Qty</th>
 										<th width="6%" rowspan="2" class="thStyle amd-col">AMDQTY</th>
-										<th width="7%" rowspan="2" class="thStyle amd-col">Total QTY</th>
 										<th width="7%" rowspan="2" class="thStyle">Unit</th>
 										<th colspan="2" class="sales-price-header" style="text-align: center;">Price</th>
 										<th width="11%" rowspan="2" class="thStyle">Amount</th>
@@ -211,7 +216,6 @@ obj = obj.replace(/\&/g, "\"");
 											<form:errors path="items[0].quantity" cssClass="error" /><span
 												id="qtyDiv0"></span></td>
 										<td width="6%" class="amd-col"><input type="text" id="amdQty0" name="items[0].amendedQuantity" class="form-control PositionofTextbox amdQty alignright" value="0" /></td>
-										<td width="7%" class="amd-col"><input type="text" id="totalQty0" readonly="readonly" class="form-control PositionofTextbox totalQty alignright" value="0" /></td>
 
 										<td width="7%">
 											<form:select class="form-control select2 PositionofTextbox unit" 
@@ -296,6 +300,9 @@ obj = obj.replace(/\&/g, "\"");
 									Save
 								</button>
 
+								<button type="button" id="saveDraft" class="btn btn-secondary btn-sm btn-inline" style="display:none">Save as Draft</button>
+								<span id="draftStatus" class="text-muted small ml-2" role="status"></span>
+
 								<button type="button" id="resetSalesOrder"
 									class="btn btn-primary btn-sm btn-inline">Cancel
 								</button>
@@ -314,11 +321,11 @@ obj = obj.replace(/\&/g, "\"");
 	<!-- ./wrapper -->
 	<div id="soAddressSlectionPopup" class="modal show" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-lg">
-        <div class="modal-content" style="width: 950px;">
+        <div class="modal-content" style="width: 100%;">
             <div class="modal-header custom-box-header-modal">
                 <h5 style="height: 18px;"><span>Billing and Shipping Details : </span></h5><button type="button" class="close buttonDismiss" data-dismiss="modal" style="outline: none;">&times;</button>
             </div>
-            <div class="modal-body">
+            <div class="modal-body"><div id="soStep1">
             <div class="row" style="padding: 10px;">
             <label for="projectClosureDate" class="lbl-biiling-popup">Project Closure Date : &nbsp;</label>
             <div class="col-md-4 form-inline">
@@ -423,25 +430,59 @@ obj = obj.replace(/\&/g, "\"");
                 
                 
                 </div><!-- /.terms and conditions closed -->
-                <div class="row" style="padding-top: 20px;">
-              <!-- Other T & C Name  Div -->
-              <div class="col-md-12">
-                  <span class="lbl-biiling-popup">Other T &amp; C :</span> 
-                  <textarea rows="4" id="otherTermsAndCondition" class="form-control">
-
-                  	</textarea>
-								<!-- /.contents div -->
-							</div>
-							<!-- /.Other T&C Div closed -->
-
-						</div><!-- /.addresses row closed -->
+				</div><!-- /#soStep1 -->
+				<!-- step 2: payment terms -->
+				<div id="soStep2" style="display:none;">
+					<style>
+						#soAddressSlectionPopup .modal-header h5{display:inline-block;margin:0;}
+						#soAddressSlectionPopup .modal-body{max-height:calc(100vh - 170px);overflow-y:auto;}
+						#soAddressSlectionPopup .modal-dialog.soPayStep{width:620px;max-width:calc(100% - 20px);}
+						#soStep2 table.ptTable{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 10px;}
+						#soStep2 .ptTable th,#soStep2 .ptTable td{border:1px solid #dee2e6;padding:3px 8px;vertical-align:middle;}
+						#soStep2 .ptTable thead th,#soStep2 .ptTable tfoot td{background:#f4f6f9;font-weight:600;}
+						#soStep2 .ptNo{text-align:center;}
+						#soStep2 .ptCell{display:flex;align-items:center;}
+						#soStep2 .ptCell input{flex:1;min-width:0;height:28px;padding:2px 8px;text-align:right;}
+						#soStep2 .ptCell span{width:22px;padding-left:6px;color:#6c757d;}
+						#soStep2 .ptMeta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;}
+						#soStep2 .ptMeta label{margin:0;font-weight:600;}
+						#soStep2 .ptMeta select{height:28px;width:150px;padding:2px 8px;display:inline-block;}
+						#soStep2 .ptPdc{display:flex;align-items:center;cursor:pointer;}
+						#soStep2 .ptPdc input{margin:0 6px 0 0;}
+					</style>
+					<div style="font-size:14px;font-weight:600;">Payment Terms <span style="font-size:12px;font-weight:400;color:#6c757d;">(total must be 100%)</span></div>
+					<table class="ptTable" style="margin-top:6px;">
+						<colgroup><col style="width:36px"><col><col style="width:130px"></colgroup>
+						<thead><tr><th class="ptNo">#</th><th>Stage</th><th style="text-align:right;">Percentage</th></tr></thead>
+							<tbody>
+<tr><td class="ptNo">1</td><td>Advance</td><td><div class="ptCell"><input type="number" min="0" max="100" step="0.01" id="ptAdvance" class="form-control ptInput"><span>%</span></div></td></tr>
+<tr><td class="ptNo">2</td><td>TDS / Drawing</td><td><div class="ptCell"><input type="number" min="0" max="100" step="0.01" id="ptTds" class="form-control ptInput"><span>%</span></div></td></tr>
+<tr><td class="ptNo">3</td><td>Against Supply</td><td><div class="ptCell"><input type="number" min="0" max="100" step="0.01" id="ptSupply" class="form-control ptInput"><span>%</span></div></td></tr>
+<tr><td class="ptNo">4</td><td>Against Installation</td><td><div class="ptCell"><input type="number" min="0" max="100" step="0.01" id="ptInstall" class="form-control ptInput"><span>%</span></div></td></tr>
+<tr><td class="ptNo">5</td><td>Against Testing and Commissioning</td><td><div class="ptCell"><input type="number" min="0" max="100" step="0.01" id="ptTesting" class="form-control ptInput"><span>%</span></div></td></tr>
+<tr><td class="ptNo">6</td><td>Handover</td><td><div class="ptCell"><input type="number" min="0" max="100" step="0.01" id="ptHandover" class="form-control ptInput"><span>%</span></div></td></tr>
+<tr><td class="ptNo">7</td><td>Retention</td><td><div class="ptCell"><input type="number" min="0" max="100" step="0.01" id="ptRetention" class="form-control ptInput"><span>%</span></div></td></tr>
+							</tbody>
+						<tfoot><tr><td></td><td>Total <span id="ptTotalMsg" style="font-size:12px;font-weight:400;margin-left:6px;"></span></td><td style="text-align:right;padding-right:30px;"><span id="ptTotal">0</span> %</td></tr></tfoot>
+					</table>
+					<div class="ptMeta">
+						<label for="ptPeriod">Payment period</label>
+						<select id="ptPeriod" class="form-control">
+							<option value="">Select days</option>
+							<option value="15">15 days</option><option value="30">30 days</option><option value="45">45 days</option>
+							<option value="60">60 days</option><option value="90">90 days</option><option value="100">100 days</option>
+						</select>
+						<label class="ptPdc"><input type="checkbox" id="ptPdc">PDC</label>
+					</div>
+				</div>
 					</div><!-- /.modal-body closed -->
 
-					<div class="modal-footer">
-
-						<button type="button" class="btn btn-primary btn-sm" id="saveSoBtn">Save</button>
-						<button class="btn btn-default btn-sm buttonDismiss" data-dismiss="modal">Close</button>
-					</div>
+						<div class="modal-footer">
+							<button type="button" class="btn btn-default btn-sm" id="soBackBtn" style="display:none;">Back</button>
+							<button type="button" class="btn btn-primary btn-sm" id="soNextBtn">Next</button>
+							<button type="button" class="btn btn-primary btn-sm" id="saveSoBtn" style="display:none;">Submit</button>
+							<button class="btn btn-default btn-sm buttonDismiss" data-dismiss="modal">Close</button>
+						</div>
 
 				</div>
 			</div>

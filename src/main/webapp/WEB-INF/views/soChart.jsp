@@ -34,7 +34,6 @@ var api = {
 
 <!-- Custom Scripts -->
 <script src="${RESOURCES}js/common.js"></script>
-<script src="<c:url value="/resources/js/pageHeader.js" />"></script>
 <script src="<c:url value="/resources/js/soChart.js" />"></script>
 
 <style>

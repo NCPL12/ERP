@@ -20,6 +20,17 @@ html[data-theme="dark"] {
     --theme-shadow: rgba(0, 0, 0, .38);
 }
 
+.aging-reconciliation {
+    background: var(--theme-surface, #ffffff);
+    color: var(--theme-text, #0b1f46);
+    border: 1px solid var(--theme-border, #dbe4f0);
+    border-radius: 12px;
+    padding: 20px;
+}
+.aging-reconciliation small {
+    color: var(--theme-muted, #64748b);
+}
+
 html[data-theme="dark"] body {
     background: var(--theme-bg) !important;
     color: var(--theme-text) !important;
@@ -293,4 +304,11 @@ html.sidebar-precollapsed .finance-theme-toggle span { display: none; }
 
 @media (max-width: 600px) {
     .theme-toggle-floating { right: 14px; bottom: 14px; }
+}
+
+/* Temporarily hide Graphs navigation; its pages, routes and scripts remain intact.
+   Remove this rule to restore the menu, including previously expanded submenus. */
+[data-graphs-toggle],
+[data-graphs-submenu] {
+    display: none !important;
 }

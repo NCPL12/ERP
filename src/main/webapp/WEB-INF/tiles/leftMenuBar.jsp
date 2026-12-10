@@ -347,6 +347,16 @@
                       </li>
                     </security:authorize>
 
+                    <security:authorize access="hasAnyAuthority('SALES_ORDER_EDIT','PURCHASE_EDIT','GRN_EDIT','DELIVERY_CHALLAN_EDIT')">
+                      <li class="nav-item">
+                        <a href="${pageContext.request.contextPath}/my-drafts"
+                          class="nav-link ${uri == '/my-drafts' ? 'active' : ''}">
+                          <i class="nav-icon fas fa-pencil-alt"></i>
+                          <p>My Drafts</p>
+                        </a>
+                      </li>
+                    </security:authorize>
+
                     <security:authorize
                       access="hasAuthority('ARCHIVES_VIEW')">
                       <!-- Archived section started here -->

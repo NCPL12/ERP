@@ -69,8 +69,8 @@ public interface StockRepo extends JpaRepository<Stock,String>{
 			+ "GROUP BY latest.item_master_id", nativeQuery = true)
 	List<Object[]> getStockTotalsAsOfDate(@Param("timestampMillis") long timestampMillis);
 
-	//  @D0050: all stock rows for a set of items (used by the Item Master page for one page of items)
-	@Query("SELECT s FROM Stock s WHERE s.itemMaster.id IN :itemIds")
-	List<Stock> findStocksByItemIds(@Param("itemIds") List<String> itemIds);
+	//  @D0050: stock for one page of the Item Master table. Columns only: loading Stock entities also loads each Party.
+	@Query("SELECT s.itemMaster.id, s.quantity, p.partyName FROM Stock s LEFT JOIN s.party p WHERE s.itemMaster.id IN :itemIds")
+	List<Object[]> findStockSummaryRows(@Param("itemIds") List<String> itemIds);
 	
 }

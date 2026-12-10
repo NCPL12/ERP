@@ -25,7 +25,7 @@
 	<link rel="stylesheet"
 	href="<c:url value="/resources/css/item-master.css" />">
 <!--  <script src="<c:url value="/resources/js/salesOrder.js" />"></script> -->
-<script src="<c:url value="/resources/js/itemMaster.js?v=20261106-lock-gst" />"></script>
+<script src="<c:url value="/resources/js/itemMaster.js?v=20261130-embedded-lookups" />"></script>
 <script src="${RESOURCES}js/common.js" ></script>
 
 
@@ -43,6 +43,7 @@ var supplierPartyList=${supplierPartyList};
 var allSupplierslist = ${allSupplierslist};
 var allStocksList = ${allStocksList};
 var makeList=${makeList};
+var unitList=${unitList};
 var role = ${role};
 var user = ${user};
 </script>

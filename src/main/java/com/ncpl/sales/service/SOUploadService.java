@@ -56,6 +56,171 @@ public class SOUploadService {
 
 	  @SuppressWarnings("resource")
 	public List<String> parseExcelFile(MultipartFile file) throws Exception {
+		  return parse(file, null, false);
+	  }
+
+	/**
+	 * Client PO number, party name and amount (sub-total or grand total) from the Excel must all appear
+	 * in the PDF text (text layer first, OCR for scanned PDFs).
+	 */
+	public static List<String> verifyAgainstPdf(MultipartFile pdf, String poNumber, String partyName, double total, double grandTotal) {
+		return verifyAgainstPdf(pdf, poNumber, partyName, total, grandTotal, null);
+	}
+
+	/** Set by the overload below when ONLY the amount differs and the PDF's own amount could be read. */
+	public static final class PdfCheck {
+		public boolean amountMismatch;
+		public double pdfAmount;
+	}
+
+	public static String amountMessage(double total, double grandTotal) {
+		return "Amount does not match the PDF (Excel total " + String.format("%.2f", total)
+				+ ", with GST " + String.format("%.2f", grandTotal) + ").";
+	}
+
+	/**
+	 * With a non-null {@code out}, an amount mismatch is NOT added to the errors when the PDF's amount is known:
+	 * it is reported in {@code out} so the caller can show both values and let the user proceed.
+	 */
+	public static List<String> verifyAgainstPdf(MultipartFile pdf, String poNumber, String partyName, double total,
+			double grandTotal, PdfCheck out) {
+		List<String> errors = new ArrayList<>();
+		String text;
+		try {
+			StringBuilder sb = new StringBuilder();
+			com.itextpdf.text.pdf.PdfReader reader = new com.itextpdf.text.pdf.PdfReader(pdf.getBytes());
+			try {
+				for (int p = 1; p <= reader.getNumberOfPages(); p++) {
+					sb.append(com.itextpdf.text.pdf.parser.PdfTextExtractor.getTextFromPage(reader, p)).append(' ');
+				}
+			} finally {
+				reader.close();
+			}
+			text = sb.toString();
+		} catch (Exception e) {
+			errors.add("Could not read the Client PO PDF: " + e.getMessage());
+			return errors;
+		}
+		boolean ocr = false;
+		if (text.trim().isEmpty()) {
+			// scanned image PDF: no text layer, so read the page images with OCR
+			try {
+				text = ocrPdf(pdf.getBytes());
+				ocr = true;
+			} catch (Throwable e) {
+				errors.add("Client PO PDF is a scanned image and OCR failed: " + e.getMessage());
+				return errors;
+			}
+			if (text.trim().isEmpty()) {
+				errors.add("Could not read any text from the Client PO PDF (even with OCR). Please upload a clearer PDF.");
+				return errors;
+			}
+		}
+		String alnum = normAlnum(text, ocr);
+		if (!found(alnum, normAlnum(String.valueOf(poNumber), ocr), ocr)) {
+			errors.add("Client PO Number '" + poNumber + "' does not match the PDF.");
+		}
+		if (!found(alnum, normAlnum(String.valueOf(partyName), ocr), ocr)) {
+			errors.add("Party name '" + partyName + "' does not match the PDF.");
+		}
+		if (total <= 0 && grandTotal <= 0) {
+			errors.add("Total amount is 0, so it cannot be checked against the PDF. Enter the items and prices first.");
+		} else if (!amountInText(text, total) && !amountInText(text, grandTotal)) {
+			Double pdfAmt = out == null ? null : largestRupeeAmount(text);
+			if (pdfAmt != null) {
+				out.amountMismatch = true;
+				out.pdfAmount = pdfAmt;
+			} else {
+				errors.add(amountMessage(total, grandTotal));
+			}
+		}
+		return errors;
+	}
+
+	/**
+	 * shortcut: the PDF's own amount is the largest "Rs. 92, 00, 263/-" style figure in the text (the contract sum
+	 * beats AMC/other lines); upgrade if POs state amounts another way. Null when none found.
+	 */
+	private static Double largestRupeeAmount(String text) {
+		java.util.regex.Matcher m = java.util.regex.Pattern
+				.compile("(?i)(?:rs\\.?|inr|₹)\\s*(\\d[\\d,\\s]*\\d)(\\.\\d+)?\\s*/-").matcher(text);
+		Double best = null;
+		while (m.find()) {
+			try {
+				double v = Double.parseDouble(m.group(1).replaceAll("[^\\d]", "") + (m.group(2) == null ? "" : m.group(2)));
+				if (best == null || v > best) best = v;
+			} catch (NumberFormatException ignore) { /* not a number */ }
+		}
+		return best;
+	}
+
+	/** Lower-case letters/digits only; for OCR text also fold look-alikes (o->0, i/l->1) on both sides. */
+	private static String normAlnum(String s, boolean ocr) {
+		String r = s.toLowerCase().replaceAll("[^a-z0-9]", "");
+		return ocr ? r.replace('o', '0').replace('i', '1').replace('l', '1') : r;
+	}
+
+	/**
+	 * Exact containment for text PDFs. For OCR text allow one misread character (e.g. "/" read as "A")
+	 * in needles of 8+ chars, but every digit of the needle must still appear exactly in the page text.
+	 */
+	private static boolean found(String hay, String needle, boolean ocr) {
+		if (hay.contains(needle)) return true;
+		if (!ocr || needle.length() < 8) return false;
+		String digits = needle.replaceAll("\\D", "");
+		if (!hay.replaceAll("\\D", "").contains(digits)) return false;
+		// Sellers approximate substring search, max 1 edit
+		int m = needle.length();
+		int[] prev = new int[m + 1], cur = new int[m + 1];
+		for (int i = 0; i <= m; i++) prev[i] = i;
+		for (int j = 1; j <= hay.length(); j++) {
+			cur[0] = 0;
+			for (int i = 1; i <= m; i++) {
+				int sub = prev[i - 1] + (needle.charAt(i - 1) == hay.charAt(j - 1) ? 0 : 1);
+				cur[i] = Math.min(sub, Math.min(prev[i] + 1, cur[i - 1] + 1));
+			}
+			if (cur[m] <= 1) return true;
+			int[] t = prev; prev = cur; cur = t;
+		}
+		return false;
+	}
+
+	/** shortcut: first 10 pages at 300 DPI, English only; tessdata dir from -Docr.tessdata.path (default ./tessdata). */
+	private static String ocrPdf(byte[] pdfBytes) throws Exception {
+		net.sourceforge.tess4j.Tesseract t = new net.sourceforge.tess4j.Tesseract();
+		t.setDatapath(System.getProperty("ocr.tessdata.path", "tessdata"));
+		t.setLanguage("eng");
+		StringBuilder sb = new StringBuilder();
+		try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.pdmodel.PDDocument.load(pdfBytes)) {
+			org.apache.pdfbox.rendering.PDFRenderer renderer = new org.apache.pdfbox.rendering.PDFRenderer(doc);
+			for (int p = 0; p < Math.min(doc.getNumberOfPages(), 10); p++) {
+				sb.append(t.doOCR(renderer.renderImageWithDPI(p, 300))).append(' ');
+			}
+		}
+		return sb.toString();
+	}
+
+	/** True if some whole number token in the text (commas ignored, 2-decimal rounding) equals the amount. */
+	private static boolean amountInText(String text, double amount) {
+		if (amount <= 0) return false;
+		BigDecimal want = BigDecimal.valueOf(amount).setScale(2, java.math.RoundingMode.HALF_UP);
+		java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d[\\d,]*(?:\\.\\d+)?").matcher(text);
+		while (m.find()) {
+			try {
+				if (new BigDecimal(m.group().replace(",", "")).setScale(2, java.math.RoundingMode.HALF_UP).compareTo(want) == 0) {
+					return true;
+				}
+			} catch (NumberFormatException ignore) { /* not a number */ }
+		}
+		return false;
+	}
+
+	public List<String> parseExcelFile(MultipartFile file, MultipartFile clientPoPdf) throws Exception {
+		  return parse(file, clientPoPdf, true);
+	  }
+
+	  @SuppressWarnings("resource")
+	private List<String> parse(MultipartFile file, MultipartFile clientPoPdf, boolean requirePdf) throws Exception {
 	        List<String> errors = new ArrayList<>();
 	        
 	        Workbook workbook;
@@ -89,6 +254,12 @@ public class SOUploadService {
 	    	                //Optional<SalesOrder> salesOrderObj = salesOrderRepository.getSalesOrderByClientPoNo(clientPoNumber);
 	    	                if (clientPoNumber.isEmpty()) {
 	    	                	errors.add("Client PO Number is mandatory.");
+	    	                	workbook.close();
+	    	                	return errors;
+	    	                }
+	    	                else if (requirePdf && (clientPoPdf == null || clientPoPdf.isEmpty()) && !clientPoNumber.toLowerCase().replaceAll("[\\s-]", "").contains("nonbillable")) {
+	    	                	// same rule as the + (new SO) screen: Client PO PDF required unless Non Billable
+	    	                	errors.add("Client PO PDF is mandatory (not required for Non Billable).");
 	    	                	workbook.close();
 	    	                	return errors;
 	    	                }
@@ -291,11 +462,19 @@ public class SOUploadService {
 	    	                }
 	    	                
 	    	               
+	    	                if (errors.isEmpty() && clientPoPdf != null && !clientPoPdf.isEmpty()) {
+	    	                	errors.addAll(verifyAgainstPdf(clientPoPdf, clientPoNumber, party.getPartyName(),
+	    	                			salesOrder.getTotal(), salesOrder.getGrandTotal()));
+	    	                }
+
 	    	                if (errors.isEmpty()) {
 	    	                	// Use SalesService for proper audit logging instead of direct repository save
 	    	                	if (salesOrder.getId() == null || salesOrder.getId().isEmpty()) {
 	    	                		// New sales order - use savesales method which includes audit logging
-	    	                		salesService.savesales(salesOrder, party.getId());
+	    	                		SalesOrder saved = salesService.savesales(salesOrder, party.getId());
+	    	                		if (clientPoPdf != null && !clientPoPdf.isEmpty()) {
+	    	                			salesService.storeFile(clientPoPdf, saved.getId());
+	    	                		}
 	    	                	} else {
 	    	                		// Existing sales order - use update method which includes audit logging
                                 salesItemRepository.saveAll(salesItems);
