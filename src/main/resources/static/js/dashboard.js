@@ -391,6 +391,14 @@ $(document).on('submit',"#uploadForm", function (e) {
 
     let formData = new FormData();
     formData.append('file', $('#file')[0].files[0]);
+    var pdf = $('#soClientPoPdf')[0].files[0];
+    if (pdf) {
+        if (!/\.pdf$/i.test(pdf.name)) {
+            $("#response").html("<p style='color: red;'>Client PO file must be a PDF</p>");
+            return;
+        }
+        formData.append('clientPoPdf', pdf);
+    }
 
     $.ajax({
         url: api.SALES_UPLOAD,

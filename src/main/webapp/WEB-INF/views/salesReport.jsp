@@ -77,11 +77,11 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 			</div>
 			</security:authorize>
 
-			<%-- NEW: every report card is now in ONE row, each card with its own role + report check,
+			<%-- NEW: every report card is now in ONE row, each card with its own report permission check,
 				 so a hidden card leaves no empty gap (visible cards fill left to right). --%>
 			<div class="row">
 
-				<security:authorize access="hasAnyAuthority('ADMIN','SUPER ADMIN','SALES','PURCHASE STORE') and hasAuthority('REPORT_STOCK_HISTORY_BY_DATE')">
+				<security:authorize access="hasAuthority('REPORT_STOCK_HISTORY_BY_DATE')">
 				<div class="col-md-6" style="padding-bottom:10px">
 						<div class="card w-100">
 							  <h5 class="card-header  bg-light" style="font-size: inherit;">
@@ -105,7 +105,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 				</div>
 				</security:authorize>
 
-				<security:authorize access="hasAnyAuthority('ADMIN','SUPER ADMIN','SALES','PURCHASE STORE') and hasAuthority('REPORT_MONTHLY_REPORT')">
+				<security:authorize access="hasAuthority('REPORT_MONTHLY_REPORT')">
 				<div class="col-md-6" style="padding-bottom:10px">
 					<div class="card w-100">
 							  <h5 class="card-header  bg-light" style="font-size: inherit;">
@@ -136,7 +136,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 				</div>
 				</security:authorize>
 
-				<security:authorize access="hasAnyAuthority('ADMIN','SUPER ADMIN','SALES','PURCHASE STORE') and hasAuthority('REPORT_STOCK_REPORT_BY_REGION')">
+				<security:authorize access="hasAuthority('REPORT_STOCK_REPORT_BY_REGION')">
 				<div class="col-md-6" style="padding-bottom:10px">
 					<div class="card w-100">
 							  <h5 class="card-header  bg-light" style="font-size: inherit;">
@@ -176,7 +176,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 				</div>
 				</security:authorize>
 
-				<security:authorize access="hasAnyAuthority('ADMIN','SUPER ADMIN','SALES','PURCHASE STORE') and hasAuthority('REPORT_DAILY_REPORT')">
+				<security:authorize access="hasAuthority('REPORT_DAILY_REPORT')">
 				<div class="col-md-6" style="padding-bottom:10px">
 					<div class="card w-100">
 							  <h5 class="card-header  bg-light" style="font-size: inherit;">
@@ -200,7 +200,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 				</div>
 				</security:authorize>
 
-			<security:authorize access="hasAnyAuthority('ADMIN','SUPER ADMIN','PURCHASE','SALES','PURCHASE STORE') and hasAuthority('REPORT_OUTSTANDING_STOCK_REPORT')">
+			<security:authorize access="hasAuthority('REPORT_OUTSTANDING_STOCK_REPORT')">
 			<div class="col-md-6" style="padding-bottom:10px">
 					<div class="card w-100">
 							  <h5 class="card-header  bg-light" style="font-size: inherit;">
@@ -235,7 +235,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 						</div>
 				</div>
 				</security:authorize>
-				<security:authorize access="hasAnyAuthority('ADMIN','PURCHASE','SUPER ADMIN','SALES') and hasAuthority('REPORT_PENDING_PO_REPORT')">
+				<security:authorize access="hasAuthority('REPORT_PENDING_PO_REPORT')">
 					<div class="col-md-6" style="padding-bottom:10px">
 					<div class="card w-100">
 							  <h5 class="card-header  bg-light" style="font-size: inherit;">
@@ -271,7 +271,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 				</div>
 				</security:authorize>
 
-			<security:authorize access="hasAnyAuthority('ADMIN','PURCHASE','SUPER ADMIN','SALES','PURCHASE STORE') and hasAuthority('REPORT_PENDING_DC_REPORT')">
+			<security:authorize access="hasAuthority('REPORT_PENDING_DC_REPORT')">
 			<div class="col-md-6" style="padding-bottom:10px">
 					<div class="card w-100">
 							  <h5 class="card-header  bg-light" style="font-size: inherit;">
@@ -306,7 +306,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 						</div>
 				</div>
 				</security:authorize>
-				<security:authorize access="hasAnyAuthority('ADMIN','PURCHASE','SUPER ADMIN','SALES') and hasAuthority('REPORT_PURCHASE_ITEM_HISTORY')">
+				<security:authorize access="hasAuthority('REPORT_PURCHASE_ITEM_HISTORY')">
 				
 					<div class="col-md-6" style="padding-bottom:10px">
 					<div class="card w-100">
@@ -339,7 +339,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 			
 			
 			<!-- SO list by item report starts -->
-			<security:authorize access="hasAnyAuthority('ADMIN','PURCHASE','SUPER ADMIN','SALES') and hasAuthority('REPORT_SALES_LIST_BY_ITEM')">
+			<security:authorize access="hasAuthority('REPORT_SALES_LIST_BY_ITEM')">
 			<div class="col-md-6" style="padding-bottom:10px">
 					<div class="card w-100">
 							  <h5 class="card-header  bg-light" style="font-size: inherit;">
@@ -366,7 +366,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 						</div>
 				</div>
 			</security:authorize>
-			<security:authorize access="hasAnyAuthority('ADMIN','PURCHASE','SUPER ADMIN','SALES') and hasAuthority('REPORT_PENDING_PO_REPORT_BY_PONUMBER')">
+			<security:authorize access="hasAuthority('REPORT_PENDING_PO_REPORT_BY_PONUMBER')">
 					<div class="col-md-6" style="padding-bottom:10px">
 					<div class="card w-100">
 							  <h5 class="card-header  bg-light" style="font-size: inherit;">
@@ -397,7 +397,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 			
 			<!-- Dc List By Item Report Starts -->
 			
-			<security:authorize access="hasAnyAuthority('ADMIN','PURCHASE','SUPER ADMIN','SALES','PURCHASE STORE') and hasAuthority('REPORT_DC_LIST_BY_ITEM')">
+			<security:authorize access="hasAuthority('REPORT_DC_LIST_BY_ITEM')">
 			<div class="col-md-6" style="padding-bottom:10px">
 					<div class="card w-100">
 							  <h5 class="card-header  bg-light" style="font-size: inherit;">
@@ -424,7 +424,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 						</div>
 				</div>
 			</security:authorize>		
-			<security:authorize access="hasAnyAuthority('ADMIN','PURCHASE','SUPER ADMIN','SALES') and hasAuthority('REPORT_PO_LIST_BY_DATE')">
+			<security:authorize access="hasAuthority('REPORT_PO_LIST_BY_DATE')">
 			
 			<div class="col-md-6" style="padding-bottom:10px">
 					<div class="card w-100">
@@ -445,13 +445,15 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
                                    <c:if test="${not empty tallyPoReviewMessage}"><div class="alert alert-success py-2"><c:out value="${tallyPoReviewMessage}" /></div></c:if>
                                    <c:if test="${not empty tallyPoReviewError}"><div class="alert alert-danger py-2"><c:out value="${tallyPoReviewError}" /></div></c:if>
                                    <p class="text-muted mb-2">Tally purchase and GST ledgers are selected automatically from each ERP PO and item master.</p>
-								   <small id="tallyPoConnectionStatus" class="form-text text-info">Checking Tally connection...</small>
+								   <div class="form-group row mb-1"><label for="tallyPoNumbers" class="col-sm-2 col-form-label">PO No.</label><div class="col-sm-10"><input type="text" autocomplete="off" name="poNumbers" id="tallyPoNumbers" placeholder="e.g. 7687, 7841, 7767 (ERP version overwrites Tally)" class="form-control"></div></div>
+									   <small id="tallyPoConnectionStatus" class="form-text text-info">Checking Tally connection...</small>
 								 </div>
 								 <div class="card-footer d-flex justify-content-end" style="gap: 6px;">
 								  <button type="button" id="checkTallyPo" class="btn btn-default btn-sm"><i class="fa fa-fw fa-refresh"></i> Check Tally</button>
 								  <security:authorize access="hasAuthority('PURCHASE_EDIT')" var="canExportTally" />
                                   <button data-can-export="${canExportTally}" type="submit" formaction="${pageContext.request.contextPath}/po_list/tally/import" formmethod="post" class="btn btn-success btn-sm" ${not empty tallyOptionsError ? 'disabled' : ''}><i class='fa fa-fw fa-exchange'></i> Send to Tally</button>
-								  <button type="submit" class="btn btn-primary btn-sm"><i class='fa fa-fw fa-download'></i> Download</button>
+								  <button data-can-export="${canExportTally}" type="submit" formnovalidate formaction="${pageContext.request.contextPath}/po_list/tally/import-by-number" formmethod="post" class="btn btn-warning btn-sm" ${not empty tallyOptionsError ? 'disabled' : ''}><i class='fa fa-fw fa-exchange'></i> Force send these POs</button>
+									  <button type="submit" class="btn btn-primary btn-sm"><i class='fa fa-fw fa-download'></i> Download</button>
 								 </div>
 								 <c:if test="${not empty tallyPoImportResult}">
 								  <c:choose><c:when test="${tallyPoImportResult.total eq 0 and tallyPoImportResult.failed eq 0}"><div class="alert alert-info m-2">No purchase orders to send for this date range. Total: 0 | Imported: 0 | Skipped: 0 | Failed: 0</div></c:when><c:otherwise><div class="alert alert-info m-2">Total: ${tallyPoImportResult.total} | Imported: ${tallyPoImportResult.imported} | Skipped: ${tallyPoImportResult.skipped} | Failed: ${tallyPoImportResult.failed}</div></c:otherwise></c:choose>
@@ -476,7 +478,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 				</div>
 				</security:authorize>
 			
-			<security:authorize access="hasAnyAuthority('ADMIN','PURCHASE','SUPER ADMIN','SALES') and hasAuthority('REPORT_ACTIVE_SALES_ORDER_BY_CUSTOMER')">
+			<security:authorize access="hasAuthority('REPORT_ACTIVE_SALES_ORDER_BY_CUSTOMER')">
 			<div class="col-md-6" style="padding-bottom:10px">
 					<div class="card w-100">
 							  <h5 class="card-header  bg-light" style="font-size: inherit;">
@@ -503,7 +505,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 						</div>
 				</div>
 				</security:authorize>
-				<security:authorize access="hasAnyAuthority('ADMIN','PURCHASE','SUPER ADMIN','SALES','PURCHASE STORE') and hasAuthority('REPORT_GRN_REPORT_BY_DATE')">
+				<security:authorize access="hasAuthority('REPORT_GRN_REPORT_BY_DATE')">
 				<div class="col-md-6" style="padding-bottom:10px">
 					<div class="card w-100">
 							  <h5 class="card-header  bg-light" style="font-size: inherit;">
@@ -537,7 +539,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 			
 			
 		<!-- DC Report By Date + GRN and PO Details by Model Report -->
-		<security:authorize access="hasAnyAuthority('ADMIN','PURCHASE','SUPER ADMIN','SALES','PURCHASE STORE') and hasAuthority('REPORT_DC_REPORT_BY_DATE')">
+		<security:authorize access="hasAuthority('REPORT_DC_REPORT_BY_DATE')">
 		<div class="col-md-6" style="padding-bottom:10px">
 				<div class="card w-100">
 						  <h5 class="card-header  bg-light" style="font-size: inherit;">
@@ -566,7 +568,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 					</div>
 			</div>
 		</security:authorize>
-		<security:authorize access="hasAnyAuthority('ADMIN','SALES','PURCHASE','PURCHASE STORE') and hasAuthority('REPORT_GRN_AND_PONUMBER_BY_MODELS')">
+		<security:authorize access="hasAuthority('REPORT_GRN_AND_PONUMBER_BY_MODELS')">
 		<div class="col-md-6" style="padding-bottom:10px">
 				<div class="card w-100">
 						  <h5 class="card-header  bg-light" style="font-size: inherit;">
@@ -596,7 +598,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 
 
 		<!-- Monthly Stock Movement Report -->
-		<security:authorize access="hasAnyAuthority('ADMIN','PURCHASE','SUPER ADMIN','SALES','PURCHASE STORE') and hasAuthority('REPORT_MONTHLY_STOCK_MOVEMENT_REPORT')">
+		<security:authorize access="hasAuthority('REPORT_MONTHLY_STOCK_MOVEMENT_REPORT')">
 		<div class="col-md-6" style="padding-bottom:10px">
 			<div class="card w-100">
 				<h5 class="card-header bg-light" style="font-size: inherit;">
@@ -689,7 +691,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
 			</div></div>
 		</div>
     <%-- NEW: this Tally script needs the PO List By Date card on the page, so it only renders when that card renders --%>
-    <security:authorize access="hasAnyAuthority('ADMIN','PURCHASE','SUPER ADMIN','SALES') and hasAuthority('REPORT_PO_LIST_BY_DATE')">
+    <security:authorize access="hasAuthority('REPORT_PO_LIST_BY_DATE')">
     <script>
     function refreshPoTallyConnection() {
         var button = document.getElementById('checkTallyPo');
@@ -711,7 +713,7 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
         .then(function(response) { if (!response.ok) throw new Error('Status unavailable'); return response.json(); })
         .then(function(status) {
             var scheduleText = status.scheduleDescription || '12:15 AM (Asia/Kolkata)';
-            var message = status.configurationError ? status.configurationError : !status.enabled ? 'Automatic PO sync is disabled.' : status.running ? 'Automatic PO sync is running...' : 'Automatic PO sync runs at ' + scheduleText + ' and sends only the previous day’s POs.';
+            var message = status.configurationError ? status.configurationError : !status.enabled ? 'Automatic PO sync is disabled.' : status.running ? 'Automatic PO sync is running...' : 'Automatic PO sync runs at ' + scheduleText + ' and sends only the previous day POs.';
             if (status.lastResult) message += ' Last run: ' + status.lastResult.imported + ' exported, ' + status.lastResult.skipped + ' unchanged/skipped, ' + status.lastResult.failed + ' need attention.';
             if (status.lastError) message += ' ' + status.lastError;
             document.getElementById('tallyPoAutoSyncStatus').textContent = message;
@@ -741,18 +743,31 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
         }).catch(function() { var label = document.getElementById('tallyPoAutoSyncStatus'); label.textContent = 'Automatic PO sync status is unavailable. Check ERP logs or retry.'; label.className = 'text-danger mb-2'; });
     }
     function submitTallyReview(poNumber, action) {
-        var confirmation='';
-        if (action === 'accept') {
-            if (!window.confirm('Keep the current Tally version for '+poNumber+' and use it as the new sync baseline?')) return;
-        } else {
-            confirmation=window.prompt('This overwrites the Tally PO with ERP data once. Type FORCE ERP VERSION to confirm:');
-            if (confirmation !== 'FORCE ERP VERSION') return;
+        function submit(confirmation) {
+            var form=document.createElement('form'); form.method='post'; form.action='${pageContext.request.contextPath}/po_list/tally/review/'+action;
+            function hidden(name,value){var input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;form.appendChild(input);}
+            hidden('poNumber',poNumber); if (action === 'force-erp') hidden('confirmation',confirmation);
+            <c:if test="${not empty _csrf}">hidden('<c:out value="${_csrf.parameterName}"/>','<c:out value="${_csrf.token}"/>');</c:if>
+            document.body.appendChild(form); form.submit();
         }
-        var form=document.createElement('form'); form.method='post'; form.action='${pageContext.request.contextPath}/po_list/tally/review/'+action;
-        function hidden(name,value){var input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;form.appendChild(input);}
-        hidden('poNumber',poNumber); if (action === 'force-erp') hidden('confirmation',confirmation);
-        <c:if test="${not empty _csrf}">hidden('<c:out value="${_csrf.parameterName}"/>','<c:out value="${_csrf.token}"/>');</c:if>
-        document.body.appendChild(form); form.submit();
+        if (action === 'accept') {
+            bootbox.confirm({
+                message: $('<p>').text('Keep the current Tally version for '+poNumber+' and use it as the new sync baseline?'),
+                callback: function(confirmed) { if (confirmed) submit(''); }
+            });
+        } else {
+            bootbox.prompt({
+                title: 'Overwrite Tally with ERP data: type FORCE ERP VERSION',
+                callback: function(confirmation) {
+                    if (confirmation === null) return;
+                    if (confirmation !== 'FORCE ERP VERSION') {
+                        bootbox.alert('Type FORCE ERP VERSION exactly to confirm, or cancel.');
+                        return false;
+                    }
+                    submit(confirmation);
+                }
+            });
+        }
     }
     refreshPoAutoSyncStatus();
     setInterval(refreshPoAutoSyncStatus, 15000);
@@ -760,11 +775,21 @@ var stockSummaryError = '<c:out value="${stockSummaryError}" escapeXml="true"/>'
         var button = event.submitter || document.activeElement;
         if (!button || (button.getAttribute('formaction') || '').indexOf('/tally/import') < 0) return;
         if (this.dataset.exportRunning === 'true') { event.preventDefault(); return; }
+        var form = this;
+        var originalLabel = button.innerHTML;
         this.dataset.exportRunning = 'true';
         button.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Sending and verifying POs...';
         document.getElementById('tallyPoConnectionStatus').textContent = 'Export in progress. Please wait for the verified result.';
         // Disable after the browser has captured the submitter URL and method.
-        setTimeout(function() { button.disabled = true; }, 0);
+        setTimeout(function() {
+            if (event.defaultPrevented) {
+                delete form.dataset.exportRunning;
+                button.innerHTML = originalLabel;
+                document.getElementById('tallyPoConnectionStatus').textContent = 'Correct the dates and try sending again.';
+                return;
+            }
+            button.disabled = true;
+        }, 0);
     });
     </script>
     </security:authorize>

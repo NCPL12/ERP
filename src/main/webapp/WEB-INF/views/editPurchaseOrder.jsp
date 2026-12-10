@@ -19,9 +19,11 @@
 <link rel="stylesheet" href="<c:url value="/resources/css/purchaseOrder.css" />">
 
 
-<script src="<c:url value="/resources/js/purchaseOrder.js?v=20261014-po-lookup" />"></script>
+<script src="<c:url value="/resources/js/purchaseOrder.js?v=20261202-po-18rows" />"></script>
 <script src="<c:url value="/resources/js/pageHeader.js" />"></script>
 <script src="${RESOURCES}js/common.js" ></script>
+<script src="<c:url value="/resources/js/draftChooser.js" />"></script>
+<script src="<c:url value="/resources/js/screenDrafts.js" />"></script>
 <script type="text/javascript">
 var pageContext = '${pageContext.request.contextPath}';
 var partyList=${partyList};
@@ -122,6 +124,7 @@ $(document).ready(function () {
           <input type="hidden" value="${salesObj}" name="salesOrder" />
           <input type="hidden" value="${partyId}" name="partyByType" id="partyByType" />
           <input type="hidden" value="${poNumber}" name="poNumber" id="poNumEdit" />
+          <input type="hidden" name="openedState" id="openedState" value="<c:out value='${openedState}'/>" />
          
           <div class="col-sm-4" style="padding-top: 10px;">
            <div class="form-inline float-sm-right">
@@ -172,7 +175,7 @@ $(document).ready(function () {
       </div><!-- /.container-fluid -->
     
 			<div id="salesDiv" class="card">
-			<div class="card-body table-responsive p-0">
+			<div class="card-body table-responsive p-0 po-items-scroll" role="region" aria-label="Purchase order items" tabindex="0">
 				<table id="poTableEdit" class="table table-head-fixed" style="width: 100%;">
 					<!-- <thead id="table-header">
 						<tr>

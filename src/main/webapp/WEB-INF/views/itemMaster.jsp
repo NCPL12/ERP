@@ -25,7 +25,7 @@
 	<link rel="stylesheet"
 	href="<c:url value="/resources/css/item-master.css" />">
 <!--  <script src="<c:url value="/resources/js/salesOrder.js" />"></script> -->
-<script src="<c:url value="/resources/js/itemMaster.js" />"></script>
+<script src="<c:url value="/resources/js/itemMaster.js?v=20261130-embedded-lookups" />"></script>
 <script src="${RESOURCES}js/common.js" ></script>
 
 
@@ -38,18 +38,20 @@
 <security:authorize access="hasAuthority('ITEM_MASTER_DELETE')" var="canDeleteItemMaster" />
 var canEditItemMaster = ${canEditItemMaster};
 var canDeleteItemMaster = ${canDeleteItemMaster};
+var lockAllButtons = true;
 var itemList = [];
 var customerPartyList=${customerPartyList};
 var supplierPartyList=${supplierPartyList};
 var allSupplierslist = [];
 var allStocksList = [];
 var makeList=${makeList};
+var unitList=${unitList};
 var role = ${role};
 var user = ${user};
 window.itemMasterLazyConfig = {
 	enabled: true,
 	toolTrackerOnly: false,
-	api: { list: '${pageContext.request.contextPath}/api/itemMaster/page' }
+	api: { list: '${pageContext.request.contextPath}/api/itemMaster/page', download: '${pageContext.request.contextPath}/itemist/Download' }
 };
 </script>
 <style type="text/css">

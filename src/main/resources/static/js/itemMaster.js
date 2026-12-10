@@ -93,7 +93,7 @@ $(document).ready(function () {
 	addItemMaster();
 	deleteItemMaster();
 	//getItemMaster();
-	getMakeList();
+	renderMakeList(makeList); // embedded in the page; getMakeList() re-fetches after changes
 	addMake();
     
 	precomputeItemMasterAggregations();
@@ -467,7 +467,6 @@ function getAmount() {
 			$(".grandTotal").attr("value", grandTotal);
 		});
 	});
-
 }
 
 
@@ -484,7 +483,15 @@ function loadItemTable() {
 		buttons: [{
 			extend: 'excel',
 			filename: 'Current Item Stock',
-			title: 'Current Item Stock'
+			title: 'Current Item Stock',
+			// Server-side paging means the built-in export only has the current page; download everything from the server.
+			action: function (e, dt, node, config) {
+				if (window.itemMasterLazyConfig && window.itemMasterLazyConfig.enabled) {
+					window.location.href = window.itemMasterLazyConfig.api.download;
+				} else {
+					$.fn.dataTable.ext.buttons.excelHtml5.action.call(this, e, dt, node, config);
+				}
+			}
 		}],
 		"columns": [
 			{
@@ -671,7 +678,11 @@ function loadItemTable() {
 		});
 		datatable = $('#itemMasterList').DataTable(clientConfig);
 	}
-	datatable.buttons().container().appendTo($('#itemMasterList_length'));
+	// Plain link beside "Show entries"; does not depend on the DataTables buttons plugin rendering.
+	$('#itemMasterList_length .item-master-download').remove();
+	$('<a class="btn btn-default btn-sm item-master-download" style="margin-left:10px;"><i class="fa fa-fw fa-download"></i> Download</a>')
+		.attr('href', window.itemMasterLazyConfig && window.itemMasterLazyConfig.api.download || '#')
+		.appendTo($('#itemMasterList_length'));
 
 	$('#itemMasterList tbody').on('dblclick', 'tr', function () {
 		if (!canEditItemMaster) {
@@ -685,6 +696,7 @@ function loadItemTable() {
 		getStockList(itemId);
 		setCostPrice(itemId);
 		$('#itemModelNo').prop('readonly', true)
+		$('#gst').prop('readonly', true).attr('title', 'GST cannot be changed after item creation.');
 		$.each(rowData, function (key, value) {
 			if (rowData.item_units != null) {
 				$("#units").val(rowData.item_units.id);
@@ -712,13 +724,7 @@ function loadItemTable() {
 			$("#saveItemMaster").attr("disabled",false);
 		}
 	});
-
-
 }
-
-
-
-
 //setting total quantity on add button
 function getStockQuantity(itemId, rowIndex) {
 
@@ -865,12 +871,11 @@ function deleteItem(id) {
 	});
 }
 
+
 //code to validate add stock form
 function stockValidation() {
-
 	$('#stockModelForm').validate({
 		rules: {
-
 		},
 
 		submitHandler: function (form) {
@@ -921,11 +926,9 @@ function stockValidation() {
 					}
 				}
 			});*/
-
 		}
 	});
 }
-
 
 //code to save stock form data
 function saveStock(stockJson) {
@@ -1149,27 +1152,11 @@ function loadStockTable(response) {
 
 }
 
-//code to populate unit dropdown
+//code to populate unit dropdown (unitList is embedded in the page)
 function getUnitList() {
-	$.ajax({
-		url: api.UNITS_LIST,
-		type: 'GET',
-
-		success: function (response) {
-			console.log(response);
-			$.each(response, function (index, value) {
-				$("#units").append('<option value=' + value.id + '>' + value.name + '</option>');
-			});
-		},  
-		complete:function(resp){
-			if(resp.status==500){
-				$.error("Error occurred with error code : " + resp.responseJSON["errorCode"] + " and error message : "+ resp.responseJSON["errorMessage"])
-			}
-		},
-		error : function(e) {
-			console.log(e);
-		}  	
-	})
+	$.each(unitList, function (index, value) {
+		$("#units").append('<option value=' + value.id + '>' + value.name + '</option>');
+	});
 }
 
 $(document).ready(function () {
@@ -1554,19 +1541,19 @@ $(document).on("change", '#stockclientName', function () {
 	});
 });
 
+function renderMakeList(list){
+	makeListTable(list);
+	$('#makeDropdown option:not(:first)').remove();
+	$.each(list, function( key, value ) {
+		$('#makeDropdown').append('<option value='+value.id+'>'+value.name+'</option>');
+	});
+}
+
 function getMakeList(){
 	$.ajax({
 	method :'GET',
 	url:api.MAKE_LIST,
-	success:function(response){
-	console.log(response);
-	makeListTable(response);
-	$('#makeDropdown option:not(:first)').remove();
-	$.each(response, function( key, value ) {
-		$('#makeDropdown').append('<option value='+value.id+'>'+value.name+'</option>'); 
-	  });
-  // $("#makeDropdown").val(partyObj.party_type.id);	
-	},  
+	success:renderMakeList,
 	complete:function(resp){
 		if(resp.status==500){
 			$.error("Error occurred with error code : " + resp.responseJSON["errorCode"] + " and error message : "+ resp.responseJSON["errorMessage"])
@@ -1731,8 +1718,10 @@ $(document).on('submit',"#itemUploadForm", function (e) {
             window.location.href="/ncpl-sales/itemMaster";
         },
         error: function (xhr) {
-            let errors = xhr.responseJSON.errors;
-            $("#response").html(errors.map(e => `<p>${e}</p>`).join(""));
+            const response = xhr.responseJSON || {};
+            const errors = response.errors || [response.error || 'Upload failed. Please try again.'];
+            const container = $("#response").empty();
+            errors.forEach(error => container.append($('<p>').text(error)));
         }
     });
 });

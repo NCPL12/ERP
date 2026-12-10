@@ -18,6 +18,7 @@
 // @D0015 lazy-loaded, paginated Party list (see README.md)
 var pageContext = '${pageContext.request.contextPath}';
 var canEditParty = ${canEditParty};
+var lockAllButtons = true;
 </script>
 <style>
 	/*styled to fix custom length**/

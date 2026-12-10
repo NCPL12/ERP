@@ -221,6 +221,7 @@
 		USER_MANAGEMENT_DELETE : parentApi + "/users",
 		USER_MANAGEMENT_CHANGE_PASSWORD : parentApi + "/users",
 		USER_CURRENT : parentApi + "/users/current",
+		USER_MANAGEMENT_AUDIT : parentApi + "/users/audit",
 		//Role & Permission API
 		ROLE_API : parentApi + "/roles",
 
@@ -320,6 +321,12 @@
 		STOCK_LIST_BY_ITEMID_AND_CLIENTID:parentApi+"/stock-list/by_itemId_clientId",
 		DC_EXIST:parentApi+"/check_dc_exists",
 		DC_EXIST_BULK:parentApi+"/check_dc_exists_bulk",
+		SO_QTY_EDIT_ME:parentApi+"/sales-qty-edit/me",
+		DRAFTS:parentApi+"/draft",
+		SO_DRAFT:parentApi+"/draft/so",
+		PO_DRAFT:parentApi+"/draft/po",
+		GRN_DRAFT:parentApi+"/draft/grn",
+		DC_DRAFT:parentApi+"/draft/dc",
 		GET_DCITEMLISTByAllDC_BYSOID:parentApi+"/dc_itemlist_for_all_dc/by_soId",
 
 		GET_SALES_ITEMS_WITHOUT_DESIGN:parentApi+"/sales-items-without-design",
@@ -366,6 +373,8 @@
 		FILE_DOWNLOAD:parentApi+"/clientPo/download",
 		SO_LIST_BY_CLIENTID:parentApi+"/get_solist_byclient",
 		SALES_UPLOAD:parentApi+"/sales/upload",
+		CLIENT_PO_VERIFY:parentApi+"/clientPo/verify",
+		SO_PAYMENT_TERMS:parentApi+"/salesOrder/",
 		SALES_LIST_BY_SOID_AND_VENDORID:parentApi+"/sales_item_list_by_soId/",
 		SUPPLIER_LIST_WITH_PO_HISTORY:parentApi+"/supplier/list/with_purchase_history",
 		MODEL_QTY_DETAILS:parentApi+"/model/qty_details",

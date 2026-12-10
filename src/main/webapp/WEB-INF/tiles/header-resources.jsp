@@ -3,6 +3,8 @@
 
 <c:url var="ROOT" value="/"></c:url>
 <c:url var="RESOURCES" value="${pageContext.request.contextPath}/resources/"></c:url>
+<link rel="stylesheet" href="${pageContext.request.contextPath}/resources/css/sidebar-navigation.css">
+<script src="${pageContext.request.contextPath}/resources/js/sidebar-navigation.js"></script>
 
 <!-- <link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,400i,700" rel="stylesheet"> -->
 
@@ -26,6 +28,7 @@
 
 
 <script src="${pageContext.request.contextPath}/resources/plugins/jquery/jquery.min.js"></script>
+<script src="${pageContext.request.contextPath}/resources/js/preventDoubleClick.js"></script>
 <script src="${pageContext.request.contextPath}/resources/plugins/jquery-validation/jquery.validate.js"></script>
 <script src="${pageContext.request.contextPath}/resources/plugins/jquery.custom-plugins.js"></script>
 <script src="${pageContext.request.contextPath}/resources/plugins/bootstrap/js/bootstrap.bundle.min.js"></script>
@@ -49,6 +52,14 @@
 
 <%@ include file="urls_js.jsp"%>
 <%@ include file="utility_js.jsp"%>
+
+<script>
+// CSRF: Spring sets an XSRF-TOKEN cookie; echo it back on every jQuery ajax call.
+$.ajaxSetup({ beforeSend: function (xhr) {
+  var m = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
+  if (m) xhr.setRequestHeader('X-XSRF-TOKEN', decodeURIComponent(m[1]));
+}});
+</script>
 
 <script>
 // Remove the service worker left by the retired offline feature.

@@ -325,6 +325,13 @@
 				<put-attribute name="header-resources" value="/WEB-INF/tiles/header-resources.jsp" /> 
 			</definition>
 			
+			<definition name="myDrafts" template="/WEB-INF/views/myDrafts.jsp">
+				<put-attribute name="title" value="My Drafts" />
+				<put-attribute name="header" value="/WEB-INF/tiles/header.jsp" />
+				<put-attribute name="sideMenu" value="/WEB-INF/tiles/leftMenuBar.jsp" />
+				<put-attribute name="footer" value="/WEB-INF/tiles/footer.jsp" />
+				<put-attribute name="header-resources" value="/WEB-INF/tiles/header-resources.jsp" />
+			</definition>
 			<definition name="archivedSalesDashboard" template="/WEB-INF/views/archivedSalesDashboard.jsp"> 
 				<put-attribute name="title" value="Archived Sales List" />
 				<put-attribute name="header" value="/WEB-INF/tiles/header.jsp" />

@@ -35,16 +35,27 @@ public class MonthlyStockBaselineImportService {
         List<MonthlyStockMovement> records = new ArrayList<MonthlyStockMovement>();
         try (Workbook workbook = WorkbookFactory.create(input)) {
             Sheet sheet = workbook.getSheetAt(0);
-            validateHeaders(sheet.getRow(1));
-            for (int rowIndex = 2; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
+            // Two export layouts: "Current Item Stock" (Id, Model, Desc, .. Stock, .. Supply Price)
+            // and "Items List" (Item Id, Description, Cost Price, Quantity).
+            int headerIndex = -1;
+            for (int i = 0; i <= Math.min(10, sheet.getLastRowNum()); i++) {
+                if (isHeader(sheet.getRow(i))) { headerIndex = i; break; }
+            }
+            if (headerIndex < 0) {
+                throw new IllegalArgumentException("Expected columns: Id/Item Id, Stock/Quantity and Supply Price/Cost Price");
+            }
+            boolean itemsList = "Item Id".equalsIgnoreCase(text(sheet.getRow(headerIndex).getCell(0)));
+            int qtyCol = itemsList ? 3 : 7;
+            int rateCol = itemsList ? 2 : 10;
+            for (int rowIndex = headerIndex + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
                 Row row = sheet.getRow(rowIndex);
                 if (row == null) continue;
                 String itemId = text(row.getCell(0));
                 if (itemId.isEmpty() || "total".equalsIgnoreCase(itemId)) continue;
-                String modelNo = text(row.getCell(1));
-                String description = text(row.getCell(2));
-                BigDecimal quantity = number(row.getCell(7));
-                BigDecimal rate = number(row.getCell(10));
+                String modelNo = itemsList ? "" : text(row.getCell(1));
+                String description = text(row.getCell(itemsList ? 1 : 2));
+                BigDecimal quantity = number(row.getCell(qtyCol));
+                BigDecimal rate = number(row.getCell(rateCol));
                 MonthlyStockMovement record = new MonthlyStockMovement();
                 record.setItemMasterId(itemId);
                 record.setReportDate(closingDate);
@@ -63,12 +74,15 @@ public class MonthlyStockBaselineImportService {
         return records.size();
     }
 
-    private static void validateHeaders(Row row) {
-        if (row == null || !"Id".equalsIgnoreCase(text(row.getCell(0)))
-                || !"Stock".equalsIgnoreCase(text(row.getCell(7)))
-                || !"Supply Price".equalsIgnoreCase(text(row.getCell(10)))) {
-            throw new IllegalArgumentException("Expected Current Item Stock columns: Id, Stock and Supply Price");
-        }
+    private static boolean isHeader(Row row) {
+        if (row == null) return false;
+        boolean stockLayout = "Id".equalsIgnoreCase(text(row.getCell(0)))
+                && "Stock".equalsIgnoreCase(text(row.getCell(7)))
+                && "Supply Price".equalsIgnoreCase(text(row.getCell(10)));
+        boolean itemsListLayout = "Item Id".equalsIgnoreCase(text(row.getCell(0)))
+                && "Cost Price".equalsIgnoreCase(text(row.getCell(2)))
+                && "Quantity".equalsIgnoreCase(text(row.getCell(3)));
+        return stockLayout || itemsListLayout;
     }
 
     private static String text(Cell cell) {

@@ -6,9 +6,6 @@ import java.util.Map;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-import org.apache.poi.hssf.usermodel.HSSFCellStyle;
-import org.apache.poi.hssf.usermodel.HSSFFont;
-import org.apache.poi.hssf.util.HSSFColor;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Font;
@@ -16,103 +13,101 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.util.CellRangeAddress;
-import org.springframework.context.MessageSource;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.web.servlet.view.document.AbstractXlsxView;
-
-import com.ncpl.sales.config.LangConfig;
-import com.ncpl.sales.generator.FileNameGenerator;
 
 public class itemListExcel extends AbstractXlsxView {
 
-	
+	private static final String[] HEADERS = { "Id", "Model No", "Description", "HSN", "Units", "Location", "Make",
+			"Stock", "Supplier", "Client Name", "Supply Price", "Stock Value" };
+	private static final int[] WIDTHS = { 27, 54, 51, 20, 13, 51, 34, 7, 11, 54, 28, 11 };
 
-	FileNameGenerator fileNameGenerator = new FileNameGenerator();
-
-	// To read the message source from property file
-	AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(LangConfig.class);
-	MessageSource messageSource = (MessageSource) context.getBean("messageSource");
-	
-	 ExcelLogoService logoService = new ExcelLogoService();
-	@SuppressWarnings({ "unchecked", "rawtypes" })
+	@SuppressWarnings("unchecked")
 	@Override
 	protected void buildExcelDocument(Map<String, Object> model, Workbook workbook, HttpServletRequest request,
 			HttpServletResponse response) throws Exception {
-		String fileName = fileNameGenerator.generateFileNameAsDate() + "Items_List.xlsx";
-		// set excel file name
-		response.setHeader("Content-Disposition", "attachment; filename=" + fileName);
+		response.setHeader("Content-Disposition", "attachment; filename=\"Current Item Stock.xlsx\"");
+		// each row holds the first 11 columns, in HEADERS order
+		List<Object[]> rows = (List<Object[]>) model.get("itemsData");
 
-		Map<String, Map> invoicemap = (Map<String, Map>) model.get("itemsData");
-		
-		Sheet itemsReportSheet = workbook.createSheet("Item List");
-		itemsReportSheet.setDefaultColumnWidth(23);
+		Font plain = font(workbook, false);
+		Font bold = font(workbook, true);
+		CellStyle title = workbook.createCellStyle();
+		title.setFont(plain);
+		title.setAlignment(CellStyle.ALIGN_CENTER);
+		CellStyle header = bordered(workbook, bold);
+		CellStyle text = bordered(workbook, plain);
+		CellStyle number = bordered(workbook, plain);
+		number.setDataFormat((short) 1); // "0"
 
-		// create style for header cells
-		CellStyle style = workbook.createCellStyle();
-		Font font = workbook.createFont();
-		font.setFontName("Calibri");
-		style.setFillForegroundColor(HSSFColor.GREY_40_PERCENT.index);
-		style.setFillPattern(CellStyle.SOLID_FOREGROUND);
-		font.setBoldweight(HSSFFont.BOLDWEIGHT_BOLD);
-		font.setColor(HSSFColor.WHITE.index);
-		style.setFont(font);
-
-		Row secondRow = itemsReportSheet.createRow(1);
-		itemsReportSheet.addMergedRegion(new CellRangeAddress(1, // first row
-				2, // last row
-				0, // first column
-				3 // last column
-		));
-
-		Cell headingCell = secondRow.createCell(0);
-		headingCell.setCellValue("Items List");
-		CellStyle mergestyle = workbook.createCellStyle();
-		mergestyle.setAlignment(HSSFCellStyle.ALIGN_CENTER);
-
-		Font headingFont = workbook.createFont();
-		headingFont.setFontName("Calibri");
-		headingFont.setFontHeight((short) (15.5 * 20));
-		headingFont.setBoldweight(HSSFFont.BOLDWEIGHT_BOLD);
-		mergestyle.setFont(headingFont);
-		headingCell.setCellStyle(mergestyle);
-
-		// create header row
-		Row header = itemsReportSheet.createRow(3);
-
-		header.createCell(0).setCellValue("Item Id");
-		header.createCell(1).setCellValue("Description");
-		header.createCell(2).setCellValue("Cost Price");
-		header.createCell(3).setCellValue("Quantity");
-
-		// Apply style to header
-		for (int i = 0; i < header.getLastCellNum(); i++) {// For each cell in
-															// the row
-			header.getCell(i).setCellStyle(style);// Set the style
+		Sheet sheet = workbook.createSheet("Sheet1");
+		for (int i = 0; i < WIDTHS.length; i++) {
+			sheet.setColumnWidth(i, WIDTHS[i] * 256);
 		}
 
-		populateItemRecords(invoicemap, itemsReportSheet, workbook);
+		Cell heading = sheet.createRow(0).createCell(0);
+		heading.setCellValue("Current Item Stock");
+		heading.setCellStyle(title);
+		sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, 10));
 
+		Row headerRow = sheet.createRow(1);
+		for (int i = 0; i < HEADERS.length; i++) {
+			Cell cell = headerRow.createCell(i);
+			cell.setCellValue(HEADERS[i]);
+			cell.setCellStyle(i == 11 ? text : header);
+		}
+
+		int rowNo = 2;
+		for (Object[] values : rows) {
+			Row row = sheet.createRow(rowNo++);
+			for (int i = 0; i < values.length; i++) {
+				write(row.createCell(i), values[i], text, number);
+			}
+			Cell value = row.createCell(11);
+			value.setCellFormula("H" + rowNo + "*K" + rowNo);
+			value.setCellStyle(text);
+		}
+
+		Row totalRow = sheet.createRow(rowNo);
+		for (int i = 0; i < 11; i++) {
+			totalRow.createCell(i).setCellStyle(text);
+		}
+		Cell total = totalRow.createCell(11);
+		if (!rows.isEmpty()) {
+			total.setCellFormula("SUM(L3:L" + rowNo + ")");
+		}
+		total.setCellStyle(header);
+		workbook.setForceFormulaRecalculation(true);
 	}
-	@SuppressWarnings({ "unchecked", "rawtypes" })
-	private void populateItemRecords(Map<String, Map> invoicemap, Sheet itemsReportSheet, Workbook workbook) {
-		// TODO Auto-generated method stub
-		int rowCount =4;
-		List<String> id = (List<String>) invoicemap.get("itemId");
-		List<String> description = (List<String>) invoicemap.get("itemDesc");
-		List<Float> quantity = (List<Float>) invoicemap.get("itemqQuantity");
-		List<Double> costprice = (List<Double>) invoicemap.get("costList");
-		
-		if (id != null) {
-			for (int i = 0; i < id.size(); i++) {
-				// for(int i=0;i<glcList.size()-2;i++){
-				Row row = itemsReportSheet.createRow(rowCount++);
-				row.createCell(0).setCellValue(id.get(i));
-				row.createCell(1).setCellValue(description.get(i));
-				row.createCell(2).setCellValue(costprice.get(i));
-				row.createCell(3).setCellValue(new Double(quantity.get(i)));
-				
-				
+
+	// Numeric-looking text (e.g. HSN) becomes a number, as in the sample; leading zeros stay text.
+	private void write(Cell cell, Object value, CellStyle text, CellStyle number) {
+		String s = value == null ? "" : value.toString();
+		if (value instanceof Number || s.matches("[1-9]\\d{0,14}")) {
+			cell.setCellValue(Double.parseDouble(s));
+			cell.setCellStyle(number);
+		} else {
+			cell.setCellValue(s);
+			cell.setCellStyle(text);
+		}
 	}
-}
-}
+
+	private Font font(Workbook workbook, boolean bold) {
+		Font font = workbook.createFont();
+		font.setFontName("Times New Roman");
+		font.setFontHeightInPoints((short) 11);
+		if (bold) {
+			font.setBoldweight(Font.BOLDWEIGHT_BOLD);
+		}
+		return font;
+	}
+
+	private CellStyle bordered(Workbook workbook, Font font) {
+		CellStyle style = workbook.createCellStyle();
+		style.setFont(font);
+		style.setBorderTop(CellStyle.BORDER_THIN);
+		style.setBorderBottom(CellStyle.BORDER_THIN);
+		style.setBorderLeft(CellStyle.BORDER_THIN);
+		style.setBorderRight(CellStyle.BORDER_THIN);
+		return style;
+	}
 }

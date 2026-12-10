@@ -63,6 +63,18 @@ obj = obj.replace(/\&/g, "\"");
     height: 100px;
 } */
 
+/* salesOrder.css hides cols 4-5 and sets widths for cols 2,3,6,7 (sales-order layout); reset for TDS */
+#salesTable.tds-table > thead > tr:first-child > th,
+#salesTable.tds-table > tbody > tr > td:nth-child(4),
+#salesTable.tds-table > tbody > tr > td:nth-child(5) {
+	display: table-cell;
+	width: auto;
+}
+#salesTable.tds-table > tbody > tr > td {
+	vertical-align: middle;
+	word-wrap: break-word;
+}
+
 .CellWithComment{
   position:relative;
 }
@@ -107,7 +119,13 @@ obj = obj.replace(/\&/g, "\"");
 						
 						<input type="hidden" name="soNumber" id="soNumber">
 						
-						<table id="salesTable" class="table table-head-fixed table-hover">
+						<table id="salesTable" class="table table-head-fixed table-hover tds-table">
+							<colgroup>
+								<col style="width:4%"><col style="width:30%"><col style="width:10%">
+								<col style="width:5%"><col style="width:5%"><col style="width:9%">
+								<col style="width:5%"><col style="width:6%"><col style="width:22%">
+								<col style="width:4%">
+							</colgroup>
 							<thead id="table-header font">
 								<tr>
 									<th width="4%" rowspan="2" class="thStyle">Sl.No</th>
@@ -117,15 +135,13 @@ obj = obj.replace(/\&/g, "\"");
 									<th width="4%" rowspan="2" class="thStyle">Unit</th>
 									<th width="12%" colspan="2" style="text-align: center;">Design</th>
 									<th width="6%" rowspan="2" class="thStyle">TDS</th>
-									<th width="15%" colspan="2" style="text-align: center;">Site Quantity</th>
+									<th width="15%" rowspan="2" class="thStyle">Site Quantity (Lot No / Qty)</th>
 									<th width="5%" rowspan="2" class="thStyle"></th>
 								</tr>
 
 								<tr>
 									<th width="7%">Model No</th>
 									<th width="5%">Qty</th>
-									<th width="8%">Lot No</th>
-									<th width="7%">Qty</th>
 								</tr>
 							</thead>
 							<tbody id="table-body">

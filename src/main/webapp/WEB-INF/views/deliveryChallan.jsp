@@ -16,24 +16,21 @@
 <meta charset="ISO-8859-1">
 <title><tiles:insertAttribute name="title" /></title>
 <tiles:insertAttribute name="header-resources" />
+<script>var lockAllButtons = true;</script>
 
 <link rel="stylesheet" href="<c:url value="/resources/css/salesOrder.css" />">
 <link rel="stylesheet" href="<c:url value="/resources/css/purchaseOrder.css" />">
 <script type="text/javascript" src="<c:url value='/resources/js/deliveryChallan.js' />"></script>
 <script src="<c:url value="/resources/js/pageHeader.js" />"></script>
+<script src="<c:url value="/resources/js/screenDrafts.js" />"></script>
 <script src="${RESOURCES}js/common.js" ></script>
 <script type="text/javascript">
 var salesList = ${clientPoOptions};
 var partyList = [];
 var clientList=${clientList};
 var itemList = [];
-var obj = '${dcObj}';
-obj = obj.replace(/\&/g, "\'");
-obj = obj.replace(/\&/g, "\"");
-var dcObj = "";
-if ('${dcObj}' != null && '${dcObj}' != "") {
-	dcObj= $.parseJSON(obj);
-}
+// JSON is valid JS: never wrap it in quotes (an apostrophe in the data broke the page)
+var dcObj = ${empty dcObj ? '""' : dcObj};
 </script>
 
 <style type="text/css">

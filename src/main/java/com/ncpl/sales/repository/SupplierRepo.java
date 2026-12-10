@@ -29,13 +29,11 @@ public interface SupplierRepo extends JpaRepository<Supplier, String>{
 	@Query("SELECT s FROM Supplier s WHERE s.itemMaster.id IN :itemMasterIds AND s.preferred = 'Yes'")
 	List<Supplier> findPreferredByItemMasterIds(@Param("itemMasterIds") List<String> itemMasterIds);
 
-	@Query("SELECT s FROM Supplier s WHERE s.itemMaster.id IN :itemMasterIds")
-	List<Supplier> findByItemMasterIds(@Param("itemMasterIds") List<String> itemMasterIds);
+	// Item Master page: columns only, so no Party is loaded per supplier
+	@Query("SELECT s.itemMaster.id, s.preferred, s.costPrice FROM Supplier s WHERE s.itemMaster.id IN :itemMasterIds")
+	List<Object[]> findSupplierSummaryRows(@Param("itemMasterIds") List<String> itemMasterIds);
 
 	@Query(" from Supplier where item_master_id IN :itemMasterIds and party_id=:supplierName")
 	List<Supplier> findSupplierListBySupplierNameIn(@Param("itemMasterIds") List<String> itemMasterIds, @Param("supplierName") String supplierName);
 
-	//  @D0050: preferred supplier cost for ALL items in one query (used by findItemDetails)
-	@Query("select s.itemMaster.id, s.costPrice from Supplier s where lower(s.preferred) = 'yes'")
-	List<Object[]> findPreferredCostByItem();
 }

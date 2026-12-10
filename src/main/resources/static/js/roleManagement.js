@@ -94,7 +94,112 @@ function deleteRole(roleId, roleName) {
 	});
 }
 
+// "Edit SO quantity on locked items" flag for the selected role, saved immediately on change.
+var amdMailUsersLoaded = false;
+
+function loadSalesQtyFlag(roleId) {
+	$("#salesQtyFlagRow").show();
+	// Options must exist before .val() is applied, so load the user list first, then the role's setting.
+	var usersReady = amdMailUsersLoaded ? $.Deferred().resolve() : $.ajax({
+		url: api.ROLE_API + "/mail-users",
+		type: "GET"
+	}).done(function (users) {
+		var opts = '<option value="">-- none --</option>';
+		$.each(users, function (i, u) {
+			opts += '<option value="' + escapeHtml(u.username) + '">' + escapeHtml(u.label) + '</option>';
+		});
+		$("#amdMailUser, #designMailUser").html(opts);
+		amdMailUsersLoaded = true;
+	});
+	usersReady.always(function () { loadSalesQtyFlagValues(roleId); });
+}
+
+function loadSalesQtyFlagValues(roleId) {
+	$.ajax({
+		url: api.ROLE_API + "/" + roleId + "/sales-qty-edit",
+		type: "GET",
+		success: function (resp) {
+			$("#salesQtyEditFlag").prop("checked", !!resp.enabled);
+			$("#amdMailUser").val(resp.mailUsername || "");
+			$("#designMailUser").val(resp.designMailUsername || "");
+		},
+		error: function (xhr) {
+			alert("Unable to load sales quantity setting. Status: " + xhr.status);
+		}
+	});
+}
+
+// Saves both the checkbox and the mail recipient for the selected role.
+function saveSalesQtyFlag(previousEnabled) {
+	$.ajax({
+		url: api.ROLE_API + "/" + selectedRoleId + "/sales-qty-edit",
+		type: "PUT",
+		data: {
+			enabled: $("#salesQtyEditFlag").is(":checked"),
+			mailUsername: $("#amdMailUser").val() || "",
+			designMailUsername: $("#designMailUser").val() || ""
+		},
+		success: function () {
+			if ($.success) { $.success("Sales quantity setting saved"); }
+		},
+		error: function (xhr) {
+			$("#salesQtyEditFlag").prop("checked", previousEnabled);
+			alert(xhr.responseText || ("Save failed. Status: " + xhr.status));
+		}
+	});
+}
+
+$(document).on("change", "#salesQtyEditFlag", function () {
+	saveSalesQtyFlag(!$(this).is(":checked"));
+});
+$(document).on("change", "#amdMailUser, #designMailUser", function () {
+	saveSalesQtyFlag($("#salesQtyEditFlag").is(":checked"));
+});
+
+// "Configure" popup: amount-discrepancy mail on/off + which users get it, for the selected role.
+$(document).on("click", "#discrepancyConfigBtn", function () {
+	var roleId = selectedRoleId;
+	if (!roleId) { alert("Select a role first."); return; }
+	$.when(
+		$.ajax({ url: api.ROLE_API + "/mail-users", type: "GET" }),
+		$.ajax({ url: api.ROLE_API + "/" + roleId + "/discrepancy-mail", type: "GET" })
+	).done(function (usersRes, cfgRes) {
+		var chosen = cfgRes[0].usernames || [];
+		var opts = "";
+		$.each(usersRes[0], function (i, u) {
+			opts += '<option value="' + escapeHtml(u.username) + '"' + ($.inArray(u.username, chosen) >= 0 ? " selected" : "") + ">" + escapeHtml(u.label) + "</option>";
+		});
+		$("#discrepancyMailUsers").html(opts);
+		$("#discrepancyEnabled").prop("checked", !!cfgRes[0].enabled);
+		$("#discrepancyMailBox").toggle(!!cfgRes[0].enabled);
+		$("#discrepancyModal").modal("show");
+	}).fail(function (xhr) {
+		alert("Unable to load discrepancy mail setting. Status: " + xhr.status);
+	});
+});
+
+$(document).on("change", "#discrepancyEnabled", function () {
+	$("#discrepancyMailBox").toggle($(this).is(":checked"));
+});
+
+$(document).on("click", "#discrepancySaveBtn", function () {
+	$.ajax({
+		url: api.ROLE_API + "/" + selectedRoleId + "/discrepancy-mail",
+		type: "PUT",
+		traditional: true,
+		data: { enabled: $("#discrepancyEnabled").is(":checked"), usernames: $("#discrepancyMailUsers").val() || [] },
+		success: function () {
+			$("#discrepancyModal").modal("hide");
+			if ($.success) { $.success("Discrepancy mail setting saved"); }
+		},
+		error: function (xhr) {
+			alert(xhr.responseText || ("Save failed. Status: " + xhr.status));
+		}
+	});
+});
+
 function selectRole(roleId) {
+	loadSalesQtyFlag(roleId);
 	selectedRoleId = roleId;
 	renderRoleList();
 	var hasEdit = window && window.hasUserManagementEdit ? window.hasUserManagementEdit : false;

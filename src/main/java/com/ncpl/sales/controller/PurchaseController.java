@@ -166,24 +166,22 @@ public class PurchaseController {
 //	@Autowired
 //	InvoicePdf invPdf;
 
+	@Autowired
+	com.ncpl.sales.repository.FormDraftRepo formDraftRepo;
+
 	@GetMapping("/purchase")
 	public String purchaseDashBoard(Model model) throws JsonProcessingException {
 		User userObj  = userService.getCurrentUser();
 		String role = userObj.getRole();
 		List<Map<String, Object>> poList = purchaseService.getDashboardPoList();
-		List<Party> partyList = partyService.getPartyListbyTypeSupplier(); 
-		List<Map<String, Object>> itemList = itemMasterService.getModelAndUnitList();
 		ObjectMapper mapper = utilService.getObjectMapper();
 		model.addAttribute("poList", mapper.writeValueAsString(poList));
 		model.addAttribute("role", mapper.writeValueAsString(role));
 		model.addAttribute("user", mapper.writeValueAsString(userObj.getUsername()));
 		model.addAttribute("pageHeader", "Purchase Orders");
-		model.addAttribute("partyList", mapper.writeValueAsString(partyList));
-		model.addAttribute("itemList", mapper.writeValueAsString(itemList));
 		return "purchaseDashboard";
 	}
 
-	
 	@GetMapping("/purchaseOrder")
 	 public String purchaseOrder(Model model) throws JsonProcessingException {
 		 ObjectMapper mapper= new ObjectMapper();
@@ -204,18 +202,36 @@ public class PurchaseController {
 
 	@PostMapping("/save/purchaseOrder")
 	@PreAuthorize("hasAuthority('PURCHASE_EDIT')")
-	public  String savePurchaseOrder(PurchaseOrder purchaseOrder,HttpServletRequest req, RedirectAttributes redirectAttr) {
+	public  String savePurchaseOrder(PurchaseOrder purchaseOrder,HttpServletRequest req, RedirectAttributes redirectAttr,
+			@org.springframework.web.bind.annotation.RequestParam(value = "draftId", required = false) Long draftId) {
 		System.out.println(purchaseOrder);
 	String salesOrderId = req.getParameter("salesOrder");
 	String partyId = req.getParameter("partyByType");
 	//String poNumber = req.getParameter("poNumber");
+	if (purchaseOrder.getPoNumber() != null && purchaseService.changedSinceOpened(purchaseOrder.getPoNumber(),
+			req.getParameter("openedState"), purchaseOrder.getItems() == null ? java.util.Collections.<String>emptyList()
+					: purchaseOrder.getItems().stream().map(i -> String.valueOf(i.getPurchase_item_id()))
+							.collect(java.util.stream.Collectors.toList()))) {
+		redirectAttr.addFlashAttribute("errorMessage", com.ncpl.sales.util.OpenedState.MESSAGE);
+		return "redirect:/purchase";
+	}
+	if (draftId != null && !formDraftRepo.claimForSubmit(draftId, req.getUserPrincipal().getName(), DraftController.PO)) {
+		redirectAttr.addFlashAttribute("errorMessage", "This draft was already submitted or deleted. Check the list.");
+		return "redirect:/purchase";
+	}
 	try {
 		if(purchaseOrder.getPoNumber()!=null){
 			purchaseService.updatePo(purchaseOrder);
 		}else{
 		purchaseService.savePurchaseOrder(purchaseOrder,salesOrderId,partyId);
 		}
+		if (draftId != null) {
+			formDraftRepo.deleteById(draftId);
+		}
 	} catch (Exception e) {
+		if (draftId != null) {
+			formDraftRepo.release(draftId);
+		}
 		redirectAttr.addFlashAttribute("errorMessage", e.getMessage());
 	}
 	//System.out.println(purchaseOrder.getItems().size());
@@ -232,6 +248,17 @@ public class PurchaseController {
 	}
 
 	
+	/** Asked by the edit screen before it submits, so a refusal does not lose what was typed. */
+	@org.springframework.web.bind.annotation.PostMapping("/api/purchaseOrder/changed")
+	@org.springframework.web.bind.annotation.ResponseBody
+	public java.util.List<String> purchaseOrderChanged(
+			@org.springframework.web.bind.annotation.RequestParam("id") String poNumber,
+			@org.springframework.web.bind.annotation.RequestParam("openedState") String opened,
+			@org.springframework.web.bind.annotation.RequestParam(value = "itemIds", defaultValue = "") String itemIds) {
+		return purchaseService.changedSinceOpened(poNumber, opened, java.util.Arrays.asList(itemIds.split(",")))
+				? java.util.Arrays.asList(com.ncpl.sales.util.OpenedState.MESSAGE) : java.util.Collections.<String>emptyList();
+	}
+
 	//display purchace items in edit page
 	@GetMapping("/purchase/view")
 	@PreAuthorize("hasAuthority('PURCHASE_EDIT')")
@@ -257,6 +284,7 @@ public class PurchaseController {
 		model.addAttribute("purchaseOrder", purchaseOrder.get());
 		model.addAttribute("partyId", purchaseOrder.get().getParty().getId());
 		model.addAttribute("poNumber", poNumber);
+		model.addAttribute("openedState", purchaseService.openedState(purchaseOrder.get()));
 
 		List<SalesOrder> salesList = salesService.getSalesOrderList();
 		 model.addAttribute("salesOrderList",mapper.writeValueAsString(salesList));
@@ -367,9 +395,6 @@ public class PurchaseController {
 			}
 		}
 
-		
-		
-		
 		String poNumber = map.get("poNumber");
 		String vendorAddressId = map.get("vendorAddressId");
 
@@ -455,11 +480,11 @@ public class PurchaseController {
 		for (PurchaseItem purchaseItem : purchaseItems) {
 			//Optional<SalesItem> salesItemObj = salesService.getSalesItemById(purchaseItem.getDescription());
 			Optional<ItemMaster> itemMasterObject = itemMasterService.getItemById(purchaseItem.getModelNo());
-			float gst = 0;
+			double gst = purchaseItem.resolveGstRate(itemMasterObject.orElse(null)).doubleValue();
 			if(itemMasterObject.isPresent()){
 			modelMap.put(purchaseItem.getModelNo(), itemMasterObject.get().getItem_units().getName()+"&"+itemMasterObject.get().getModel()+"$"
-					+itemMasterObject.get().getGst());
-			gst = itemMasterObject.get().getGst();
+					+purchaseItem.resolveGstRate(itemMasterObject.get()).stripTrailingZeros().toPlainString());
+			gst = purchaseItem.resolveGstRate(itemMasterObject.get()).doubleValue();
 			}
 			//purchaseItem.setDescription(salesItemObj.get().getDescription());
 			//purchaseItem.setModelNo(purchaseItem.getModelNo());
@@ -473,9 +498,9 @@ public class PurchaseController {
 			gstAmount = gstAmount +purchaseItem.getAmount() * gst;
 			System.out.println(gstAmount);
 		}
-		sgstAmount = totalAmount*0.09;
+		sgstAmount = gstAmount / 2;
 		sgstAmount = Math.round(sgstAmount * 100.0) / 100.0;
-		cgstAmount = totalAmount*0.09;
+		cgstAmount = gstAmount / 2;
 		cgstAmount = Math.round(cgstAmount * 100.0) / 100.0;
 		//gstAmount = totalAmount*0.18;
 		gstAmount = Math.round(gstAmount * 100.0) / 100.0;
@@ -642,6 +667,8 @@ public class PurchaseController {
 		String role = userObj.getRole();
 		String user=userObj.getUsername();
 		ObjectMapper mapper = utilService.getObjectMapper();
+		mapper.getFactory().configure(com.fasterxml.jackson.core.JsonGenerator.Feature.ESCAPE_NON_ASCII, true); // JSP is ISO-8859-1
+		model.addAttribute("unitList", mapper.writeValueAsString(itemMasterService.getUnitList()));
 		model.addAttribute("role", mapper.writeValueAsString(role));
 		model.addAttribute("user", mapper.writeValueAsString(user));
 		// the table now loads page by page from /api/itemMaster/page, so these stay empty
@@ -751,6 +778,7 @@ public class PurchaseController {
 		String role = userObj.getRole();
 		String user=userObj.getUsername();
 		ObjectMapper mapper = utilService.getObjectMapper();
+		mapper.getFactory().configure(com.fasterxml.jackson.core.JsonGenerator.Feature.ESCAPE_NON_ASCII, true); // JSP is ISO-8859-1
 		model.addAttribute("role", mapper.writeValueAsString(role));
 		model.addAttribute("user", mapper.writeValueAsString(user));
 		model.addAttribute("itemList", mapper.writeValueAsString(itemList));
@@ -761,6 +789,7 @@ public class PurchaseController {
 		model.addAttribute("allSupplierslist", mapper.writeValueAsString(allSupplierslist));
 		model.addAttribute("allStocksList", mapper.writeValueAsString(allStocksList));
 		model.addAttribute("makeList", mapper.writeValueAsString(makeList));
+		model.addAttribute("unitList", mapper.writeValueAsString(itemMasterService.getUnitList()));
 		return "toolTracker";
 	}
 	
@@ -833,9 +862,11 @@ public class PurchaseController {
 	@GetMapping("/api/getPurchaseItemList")
 	public ResponseEntity<?> purchaseItemList(@RequestParam("id") String poNumber,
 			@RequestParam("className") String className, Model model) {
+		if ("grn".equalsIgnoreCase(className)) {
+			return new ResponseEntity<>(purchaseItemService.getGrnPurchaseItems(poNumber), HttpStatus.OK);
+		}
 
 		List<PurchaseItem> purchaseItems = purchaseItemService.getPurchaseItem(poNumber, className);
-		System.out.println(purchaseItems);
 		// model.addAttribute("purchaseItems", purchaseItems);
 		return new ResponseEntity<>(purchaseItems, HttpStatus.OK);
 		// return "goodsReceiptNote";
@@ -1213,10 +1244,24 @@ public class PurchaseController {
 	 * @throws Exception 
 	  */
 	 @PostMapping("/add/delivery_challan")
-		public String saveDc( Model model,DeliveryChallan deliveryChallan,HttpServletRequest req) throws Exception {
+		public String saveDc( Model model,DeliveryChallan deliveryChallan,HttpServletRequest req,
+				@org.springframework.web.bind.annotation.RequestParam(value = "draftId", required = false) Long draftId) throws Exception {
 			String[] designArray = req.getParameterValues("designArrData");
 			String soNumber = req.getParameter("soNumber");
-			deliveryChallanService.saveDc(deliveryChallan,designArray,soNumber);
+			if (draftId != null && !formDraftRepo.claimForSubmit(draftId, req.getUserPrincipal().getName(), DraftController.DC)) {
+				throw new IllegalArgumentException("This draft was already submitted or deleted. Check the DC list.");
+			}
+			try {
+				deliveryChallanService.saveDc(deliveryChallan,designArray,soNumber);
+			} catch (Exception e) {
+				if (draftId != null) {
+					formDraftRepo.release(draftId);
+				}
+				throw e;
+			}
+			if (draftId != null) {
+				formDraftRepo.deleteById(draftId);
+			}
 			return "redirect:/dcList";
 		}
 	 
@@ -1260,10 +1305,21 @@ public class PurchaseController {
 	  * @return
 	  */
 	 @PostMapping("/add/grn")
-		public String saveGrn(Model model, Grn grn, RedirectAttributes redirectAttr) {
+		public String saveGrn(Model model, Grn grn, RedirectAttributes redirectAttr, HttpServletRequest req,
+				@org.springframework.web.bind.annotation.RequestParam(value = "draftId", required = false) Long draftId) {
+			if (draftId != null && !formDraftRepo.claimForSubmit(draftId, req.getUserPrincipal().getName(), DraftController.GRN)) {
+				redirectAttr.addFlashAttribute("errorMessage", "This draft was already submitted or deleted. Check the GRN list.");
+				return "redirect:/new_grn";
+			}
 			try {
 				grnService.saveGrn(grn);
+				if (draftId != null) {
+					formDraftRepo.deleteById(draftId);
+				}
 			} catch (Exception e) {
+				if (draftId != null) {
+					formDraftRepo.release(draftId);
+				}
 				redirectAttr.addFlashAttribute("errorMessage", e.getMessage());
 				redirectAttr.addFlashAttribute("grnObj", grn);
 				return "redirect:/new_grn";
@@ -1890,11 +1946,11 @@ public class PurchaseController {
 			for (PurchaseItem purchaseItem : purchaseItems) {
 				//Optional<SalesItem> salesItemObj = salesService.getSalesItemById(purchaseItem.getDescription());
 				Optional<ItemMaster> itemMasterObject = itemMasterService.getItemById(purchaseItem.getModelNo());
-				float gst = 0;
+				double gst = purchaseItem.resolveGstRate(itemMasterObject.orElse(null)).doubleValue();
 				if(itemMasterObject.isPresent()){
 					modelMap.put(purchaseItem.getModelNo(), itemMasterObject.get().getItem_units().getName()+"&"+itemMasterObject.get().getModel()+"$"
-							+itemMasterObject.get().getGst());
-					gst = itemMasterObject.get().getGst();
+							+purchaseItem.resolveGstRate(itemMasterObject.get()).stripTrailingZeros().toPlainString());
+					gst = purchaseItem.resolveGstRate(itemMasterObject.get()).doubleValue();
 				}
 				//purchaseItem.setDescription(salesItemObj.get().getDescription());
 				//purchaseItem.setModelNo(purchaseItem.getModelNo());
@@ -1908,9 +1964,9 @@ public class PurchaseController {
 				gstAmount = gstAmount +purchaseItem.getAmount() * gst;
 				System.out.println(gstAmount);
 			}
-			sgstAmount = totalAmount*0.09;
+			sgstAmount = gstAmount / 2;
 			sgstAmount = Math.round(sgstAmount * 100.0) / 100.0;
-			cgstAmount = totalAmount*0.09;
+			cgstAmount = gstAmount / 2;
 			cgstAmount = Math.round(cgstAmount * 100.0) / 100.0;
 			//gstAmount = totalAmount*0.18;
 			gstAmount = Math.round(gstAmount * 100.0) / 100.0;

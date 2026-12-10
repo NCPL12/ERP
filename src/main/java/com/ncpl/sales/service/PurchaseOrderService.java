@@ -92,6 +92,7 @@ public class PurchaseOrderService {
 	public PurchaseOrder savePurchaseOrder(PurchaseOrder purchaseOrder,String salesOrderId,String partyId ){
 
 		validateAgainstDesignQuantity(purchaseOrder.getItems(), null);
+		prepareGstRates(purchaseOrder.getItems(), Collections.emptyList());
 		//Optional<SalesOrder> salesOrder=salesService.getSalesOrderById(salesOrderId);
 		//purchaseOrder.setSalesOrder(salesOrder.get());
 		Party party=partyService.getPartyById(partyId);
@@ -228,6 +229,29 @@ public class PurchaseOrderService {
 	}
 
 	//Get purchase order by id
+	private Map<String, String> openedRows(PurchaseOrder order) {
+		Map<String, String> rows = new java.util.LinkedHashMap<>();
+		if (order.getItems() != null) {
+			for (PurchaseItem i : order.getItems()) {
+				rows.put(String.valueOf(i.getPurchase_item_id()), com.ncpl.sales.util.OpenedState.row(i.getDescription(),
+						i.getModelNo(), i.getPoDescription(), i.getHsnCode(), i.getQuantity(), i.getUnitPrice(),
+						i.getAmount(), i.getGstRate(), i.getLrNum(),
+						i.getDelivaryDate() == null ? null : i.getDelivaryDate().getTime()));
+			}
+		}
+		return rows;
+	}
+
+	/** Goes into the edit screen, to be compared when it is submitted. */
+	public String openedState(PurchaseOrder order) {
+		return com.ncpl.sales.util.OpenedState.encode(openedRows(order));
+	}
+
+	public boolean changedSinceOpened(String poNumber, String opened, java.util.Collection<String> submittedIds) {
+		Optional<PurchaseOrder> order = purchaseRepo.findById(poNumber);
+		return order.isPresent() && com.ncpl.sales.util.OpenedState.changed(opened, openedRows(order.get()), submittedIds);
+	}
+
 	public Optional<PurchaseOrder> findById(String purchaseOrderId) {
 		Optional<PurchaseOrder> po = purchaseRepo.findById(purchaseOrderId);
 		return po;
@@ -279,6 +303,25 @@ public class PurchaseOrderService {
 	
 
 
+	void prepareGstRates(List<PurchaseItem> items, List<PurchaseItem> previousItems) {
+		Map<Integer, PurchaseItem> previous = new HashMap<>();
+		if (previousItems != null) {
+			for (PurchaseItem item : previousItems) previous.put(item.getPurchase_item_id(), item);
+		}
+		if (items == null) return;
+		for (PurchaseItem item : items) {
+			PurchaseItem old = previous.get(item.getPurchase_item_id());
+			if (old != null && java.util.Objects.equals(old.getModelNo(), item.getModelNo())) {
+				// Ordinary edits must not replace a saved rate or invent a historical legacy rate.
+				item.setGstRate(old.getGstRate());
+			} else if (item.getGstRate() == null) {
+				ItemMaster master = itemMasterService.getItemById(item.getModelNo())
+						.orElseThrow(() -> new IllegalArgumentException("Cannot determine GST for item " + item.getModelNo()));
+				item.setGstRate(item.resolveGstRate(master));
+			}
+		}
+	}
+
 	//On editing of purchase order updating items..
 	public void updatePo(PurchaseOrder purchaseOrder) {
 		String purchaseOrderNumber = purchaseOrder.getPoNumber();
@@ -288,6 +331,7 @@ public class PurchaseOrderService {
 		// @D0017 snapshot BEFORE mutation, so the diff below has something to compare against (see README.md)
 		Map<Integer, Map<String, Object>> oldItemSnapshots = purchaseOrderAuditService
 				.buildPurchaseItemSnapshotMap(poToUpdate.getItems());
+		prepareGstRates(purchaseOrder.getItems(), poToUpdate.getItems());
 		poToUpdate.setHistory(history);
 		poToUpdate.setItems(purchaseOrder.getItems());
 		List<PurchaseItem> purchaseItems = purchaseOrder.getItems();

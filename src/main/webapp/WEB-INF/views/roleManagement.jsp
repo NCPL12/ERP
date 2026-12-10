@@ -306,7 +306,8 @@ window.hasUserManagementEdit = ${canEditUserMgmt};
 						</div>
 						<div class="ra-actions">
 							<button type="button" class="ra-btn-outline" id="newRoleBtn" ${canEditUserMgmt ? '' : 'disabled'}>New Role</button>
-							<button type="button" class="ra-btn-primary" id="savePermissionsBtn" disabled>Save Permissions</button>
+							<button type="button" class="ra-btn-outline" id="discrepancyConfigBtn" title="Amount discrepancy (SO vs PO PDF) mail">Configure</button>
+								<button type="button" class="ra-btn-primary" id="savePermissionsBtn" disabled>Save Permissions</button>
 						</div>
 					</div>
 					<div class="ra-body">
@@ -315,7 +316,27 @@ window.hasUserManagementEdit = ${canEditUserMgmt};
 							<div id="roleList"></div>
 						</div>
 						<div class="ra-grid-pane">
-							<table class="ra-grid">
+							<div id="salesQtyFlagRow" style="display:none; padding:10px 12px; border-bottom:1px solid #e5e7eb;">
+								<label style="font-weight:normal; margin:0;">
+									<input type="checkbox" id="salesQtyEditFlag" ${canEditUserMgmt ? '' : 'disabled'}>
+									Allow changing Sales Order quantity on locked items (PO / DC already created)
+								</label>
+								<div style="margin-top:8px;">
+									<label style="font-weight:normal; margin:0;">Send amendment mail to:
+										<select id="amdMailUser" class="form-control" style="display:inline-block; width:auto; min-width:280px;" ${canEditUserMgmt ? '' : 'disabled'}>
+											<option value="">-- none --</option>
+										</select>
+									</label>
+								</div>
+								<div style="margin-top:8px;">
+									<label style="font-weight:normal; margin:0;">Send design completed mail to:
+										<select id="designMailUser" class="form-control" style="display:inline-block; width:auto; min-width:280px;" ${canEditUserMgmt ? '' : 'disabled'}>
+											<option value="">-- none --</option>
+										</select>
+									</label>
+								</div>
+							</div>
+								<table class="ra-grid">
 								<thead>
 									<tr>
 										<th>Module</th>
@@ -340,6 +361,32 @@ window.hasUserManagementEdit = ${canEditUserMgmt};
 	</div>
 
 	<tiles:insertAttribute name="footer" />
+</div>
+
+<!-- DISCREPANCY MAIL MODAL -->
+<div class="modal fade" id="discrepancyModal" tabindex="-1" role="dialog" aria-hidden="true">
+	<div class="modal-dialog" role="document">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Configure</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+			</div>
+			<div class="modal-body">
+				<label style="font-weight:normal;">
+					<input type="checkbox" id="discrepancyEnabled" ${canEditUserMgmt ? '' : 'disabled'}>
+					Discrepancy Email Notification Settings
+				</label>
+				<div id="discrepancyMailBox" style="margin-top:8px;">
+					<label style="font-weight:normal;">Select mail id(s) (Ctrl/Shift for several):</label>
+					<select id="discrepancyMailUsers" multiple class="form-control" size="10" ${canEditUserMgmt ? '' : 'disabled'}></select>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="discrepancySaveBtn" ${canEditUserMgmt ? '' : 'disabled'}>Save</button>
+			</div>
+		</div>
+	</div>
 </div>
 
 <!-- NEW ROLE MODAL -->

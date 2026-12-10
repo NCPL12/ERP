@@ -44,10 +44,21 @@ public interface ItemMasterRepo extends JpaRepository<ItemMaster,String>{
 	@Query(" from ItemMaster where company_assets=true ")
 	public List<ItemMaster> findItemListWithComapnyAssets();
 	
+	// Item Master listing: tools and company assets are left out
+		Page<ItemMaster> findByToolTrackerFalseAndCompanyAssetsFalse(Pageable pageable);
+
+		long countByToolTrackerFalseAndCompanyAssetsFalse();
+
 	// Optimized search methods for pagination
+		@Query("SELECT im FROM ItemMaster im WHERE im.toolTracker = false AND im.companyAssets = false AND ("
+				+ "lower(im.model) LIKE lower(concat('%', ?1, '%')) OR lower(im.itemName) LIKE lower(concat('%', ?2, '%')) "
+				+ "OR lower(im.hsnCode) LIKE lower(concat('%', ?3, '%')))")
 		Page<ItemMaster> findByModelContainingIgnoreCaseOrItemNameContainingIgnoreCaseOrHsnCodeContainingIgnoreCase(
 			String model, String itemName, String hsnCode, Pageable pageable);
-		
+
+		@Query("SELECT count(im) FROM ItemMaster im WHERE im.toolTracker = false AND im.companyAssets = false AND ("
+				+ "lower(im.model) LIKE lower(concat('%', ?1, '%')) OR lower(im.itemName) LIKE lower(concat('%', ?2, '%')) "
+				+ "OR lower(im.hsnCode) LIKE lower(concat('%', ?3, '%')))")
 		long countByModelContainingIgnoreCaseOrItemNameContainingIgnoreCaseOrHsnCodeContainingIgnoreCase(
 			String model, String itemName, String hsnCode);
 		
@@ -76,8 +87,5 @@ public interface ItemMasterRepo extends JpaRepository<ItemMaster,String>{
 		@Query(value = "SELECT id, model FROM tbl_item_master ORDER BY model", nativeQuery = true)
 		List<Object[]> findGrnItemList();
 
-		//  @D0050: id + name only, used by findItemDetails() (one query instead of loading all items)
-		@Query(value = "SELECT id, item_name FROM tbl_item_master ORDER BY model", nativeQuery = true)
-		List<Object[]> findItemIdAndName();
 
 }

@@ -198,7 +198,7 @@ public class itemMasterController {
 			throws ParseException {
 
 		
-		Map<?,?> itemDetails = itemMasterService.findItemDetails();
+		List<Object[]> itemDetails = itemMasterService.findItemDetails(makeService.getMakeList());
 
 		return new ModelAndView(new itemListExcel(), "itemsData", itemDetails);
 

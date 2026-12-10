@@ -22,6 +22,9 @@ var pageContext = '${pageContext.request.contextPath}';
 				<div class="card">
 					<div class="card-header">
 						<div class="card-tools">
+							<button type="button" class="btn btn-secondary btn-sm mr-1" onclick="showUserHistory()">
+								<i class="fas fa-history"></i> Audit History
+							</button>
 							<button type="button" class="btn btn-primary btn-sm" onclick="addNewUser()">
 								<i class="fas fa-plus"></i> Add User
 							</button>
@@ -38,6 +41,15 @@ var pageContext = '${pageContext.request.contextPath}';
 									<th>Role</th>
 									<th>Status</th>
 									<th>Action</th>
+								</tr>
+								<tr>
+									<th></th>
+									<th><input type="text" class="form-control form-control-sm" size="1" data-column="1" placeholder="Username" aria-label="Filter by username"></th>
+									<th><input type="text" class="form-control form-control-sm" size="1" data-column="2" placeholder="Email" aria-label="Filter by email"></th>
+									<th><input type="text" class="form-control form-control-sm" size="1" data-column="3" placeholder="Mobile" aria-label="Filter by mobile"></th>
+									<th><input type="text" class="form-control form-control-sm" size="1" data-column="4" placeholder="Role" aria-label="Filter by role"></th>
+									<th><input type="text" class="form-control form-control-sm" size="1" data-column="5" placeholder="ACTIVE / INACTIVE" aria-label="Filter by status"></th>
+									<th></th>
 								</tr>
 							</thead>
 							<tbody>
@@ -99,6 +111,37 @@ var pageContext = '${pageContext.request.contextPath}';
 	</div>
 </div>
 
+<!-- AUDIT HISTORY MODAL -->
+<div class="modal fade" id="userHistoryModal" tabindex="-1" role="dialog" aria-labelledby="userHistoryModalLabel" aria-hidden="true">
+	<div class="modal-dialog modal-xl" role="document">
+		<div class="modal-content">
+			<div class="modal-header bg-light">
+				<h5 class="modal-title" id="userHistoryModalLabel">User Audit History</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body table-responsive">
+				<table id="userHistoryTable" class="table table-bordered table-striped" style="width:100%">
+					<thead>
+						<tr>
+							<th>Date &amp; Time</th>
+							<th>User</th>
+							<th>Action</th>
+							<th>Details</th>
+							<th>Done By</th>
+							<th>IP Address</th>
+						</tr>
+					</thead>
+				</table>
+			</div>
+			<div class="modal-footer bg-light">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times"></i> Close</button>
+			</div>
+		</div>
+	</div>
+</div>
+
 <!-- EDIT USER MODAL -->
 <div class="modal fade" id="editUserModal" tabindex="-1" role="dialog" aria-labelledby="editUserModalLabel" aria-hidden="true">
 	<div class="modal-dialog modal-lg" role="document">
@@ -132,17 +175,6 @@ var pageContext = '${pageContext.request.contextPath}';
 									minlength="6" placeholder="Enter password (minimum 6 characters)">
 								<small class="form-text text-muted"><i class="fas fa-info-circle"></i>
 									Password must be at least 6 characters long.</small>
-							</div>
-						</div>
-
-						<div class="col-md-6">
-							<div class="form-group">
-								<label for="editName">Name <span class="text-muted">(Optional)</span></label>
-								<select id="editName" name="name" class="form-control select2-employee">
-									<option value="">Select Employee</option>
-								</select>
-								<small class="form-text text-muted"><i class="fas fa-info-circle"></i>
-									Pulled from the Employee list - picking one fills in Mobile too.</small>
 							</div>
 						</div>
 

@@ -465,6 +465,12 @@ function getPoNumberList(){
 }
 
 $(document).on('submit', '#poLostByDateForm',function(e){
+	var submitter = e.originalEvent && e.originalEvent.submitter;
+	if (submitter && (submitter.getAttribute('formaction') || '').indexOf('/import-by-number') >= 0) {
+		// send-by-PO-number needs no dates, only the PO numbers
+		if (!$("#tallyPoNumbers").val().trim()) { $.error("Enter the PO number(s)"); e.preventDefault(); }
+		return;
+	}
 	var reportFromDate=$("#poListByFromDate").val();
 	var reportToDate=$("#poListByToDate").val();
 	var isValid = true;

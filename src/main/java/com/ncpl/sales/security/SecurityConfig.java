@@ -11,6 +11,9 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configuration.WebSecurityConfigurerAdapter;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.web.context.SecurityContextPersistenceFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 
 @EnableGlobalMethodSecurity(prePostEnabled = true)
 @Configuration
@@ -44,11 +47,24 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter{
 		@Override
 		 protected void configure(HttpSecurity http) throws Exception {
 		 http.addFilterAfter(userStatusFilter, SecurityContextPersistenceFilter.class);
-		 http.csrf().disable();
+		 // shortcut: CSRF checked only on destructive POSTs (forms and other ajax are not token-aware yet);
+		 // widen the matcher as each page is made to send the token.
+		 http.csrf()
+		     .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+		     .requireCsrfProtectionMatcher(new OrRequestMatcher(
+		         new AntPathRequestMatcher("/api/purchase/delete", "POST"),
+		         new AntPathRequestMatcher("/api/item/delete/**", "POST"),
+		         new AntPathRequestMatcher("/api/make/delete", "POST"),
+		         new AntPathRequestMatcher("/api/add/stock", "POST"),
+		         new AntPathRequestMatcher("/api/update_po_archive", "POST"),
+		         new AntPathRequestMatcher("/api/update_po_unarchive", "POST"),
+		         new AntPathRequestMatcher("/api/draft/**", "POST")));
+		 // The persistent navigation shell embeds pages from this application only.
+		 http.headers().frameOptions().sameOrigin();
 		 http
 		 .authorizeRequests()
-		 .antMatchers("/css/**", "/js/**", "/images/**","/resources/**", "/login/**", "/audit/**", "/audit-test.html").permitAll()
-		 .antMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/swagger-resources/**", "/webjars/**").permitAll()
+		 .antMatchers("/css/**", "/js/**", "/images/**","/resources/**", "/login/**").permitAll()
+		 .antMatchers("/audit/**", "/audit-test.html", "/api/audit/**").hasAuthority("SALES_ORDER_VIEW")
 		 .antMatchers(HttpMethod.POST, "/po_list/tally", "/po_list/tally/import").hasAuthority("PURCHASE_EDIT")
 		 .antMatchers(HttpMethod.POST, "/save/purchaseOrder", "/api/purchase/upload",
 		         "/api/update_po_archive", "/api/update_po_unarchive").hasAuthority("PURCHASE_EDIT")
@@ -76,7 +92,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter{
 		 .antMatchers(HttpMethod.GET, "/api/grn_po_by_model").hasAuthority("REPORT_GRN_AND_PONUMBER_BY_MODELS")
 		 .antMatchers(HttpMethod.GET, "/monthly_report/by_date").hasAuthority("REPORT_MONTHLY_STOCK_MOVEMENT_REPORT")
 		 .antMatchers("/sales_report/**").hasAuthority("REPORTS_VIEW")
-		 .antMatchers("/itemMaster/**").hasAuthority("ITEM_MASTER_VIEW")
+		 .antMatchers("/itemMaster/**", "/itemist/Download").hasAuthority("ITEM_MASTER_VIEW")
 		 .antMatchers("/user-management/**", "/role-management/**").hasAnyAuthority("ADMIN","SUPER ADMIN","USER_MANAGEMENT_VIEW","USER_MANAGEMENT_EDIT")
 		 .antMatchers("/nonBillableList/**").hasAuthority("NON_BILLABLE_VIEW")
 		 .antMatchers("/dashboard/**").hasAuthority("DASHBOARD_VIEW")
@@ -85,6 +101,13 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter{
 		 .antMatchers("/partyList/**").hasAuthority("PARTY_VIEW")
 		 .antMatchers("/party", "/add/party", "/add/party#").hasAuthority("PARTY_EDIT")
 		 .antMatchers("/new_salesOrder", "/new_salesOrder/**", "/edit_salesOrder/**").hasAuthority("SALES_ORDER_EDIT")
+		 .antMatchers("/api/draft").hasAnyAuthority("SALES_ORDER_EDIT", "PURCHASE_EDIT", "GRN_EDIT", "DELIVERY_CHALLAN_EDIT")
+		 .antMatchers("/api/draft/so/**").hasAuthority("SALES_ORDER_EDIT")
+		 .antMatchers("/api/draft/po/**").hasAuthority("PURCHASE_EDIT")
+		 .antMatchers("/api/draft/grn/**").hasAuthority("GRN_EDIT")
+		 .antMatchers("/api/draft/dc/**").hasAuthority("DELIVERY_CHALLAN_EDIT")
+		 .antMatchers("/api/draft/**").denyAll()
+		 .antMatchers("/my-drafts/**").hasAnyAuthority("SALES_ORDER_EDIT", "PURCHASE_EDIT", "GRN_EDIT", "DELIVERY_CHALLAN_EDIT")
 		 .antMatchers("/salesList", "/salesList/**", "/soChart", "/soChart/**").hasAuthority("SALES_ORDER_VIEW")
 		 .antMatchers("/deliveryChallan", "/deliveryChallan/**").hasAuthority("DELIVERY_CHALLAN_EDIT")
 		 .antMatchers("/dcList", "/dcList/**", "/dc/details/**").hasAuthority("DELIVERY_CHALLAN_VIEW")
@@ -101,6 +124,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter{
 		 .antMatchers(HttpMethod.DELETE, "/companyAssets/**").hasAuthority("COMPANY_ASSETS_DELETE")
 		 .antMatchers("/companyAssets", "/companyAssets/**").hasAuthority("COMPANY_ASSETS_VIEW")
 		 .antMatchers("/purchase_archived", "/dc_archived", "/grn_archived", "/salesList_archived").hasAuthority("ARCHIVES_VIEW")
+		 .antMatchers("/cashflow-analyzer", "/cashflow-analyzer/**").hasAnyAuthority("ADMIN","SUPER ADMIN","CASHFLOW_ANALYZER_VIEW")
 		 .anyRequest().authenticated()
 		 .and()
 		 .formLogin().successHandler(customLoginSuccessHandler)
@@ -108,6 +132,8 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter{
 		 .permitAll()
 		 .and()
 		 .logout()
+		 // With CSRF enabled Spring only accepts POST /logout; the menu links use GET.
+		 .logoutRequestMatcher(new AntPathRequestMatcher("/logout"))
 		 .permitAll()
 		 .and()
 		 .exceptionHandling().accessDeniedPage("/access-denied");

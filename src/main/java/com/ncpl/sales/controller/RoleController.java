@@ -46,6 +46,8 @@ public class RoleController {
 	private RolePermissionRepo rolePermissionRepo;
 	@Autowired
 	private UserRepo userRepo;
+	@Autowired
+	private com.ncpl.sales.service.UserAuditService userAuditService;
 
 	@GetMapping("/role-management")
 	public String roleManagement(Model model) {
@@ -201,6 +203,114 @@ public class RoleController {
 		return ResponseEntity.ok().build();
 	}
 
+	/** Whether this role may change sales item quantity on locked (PO/DC-created) sales orders. */
+	@GetMapping("/api/roles/{id}/sales-qty-edit")
+	@ResponseBody
+	@PreAuthorize("hasAnyAuthority('ADMIN','SUPER ADMIN','USER_MANAGEMENT_VIEW')")
+	public ResponseEntity<?> getSalesQtyEdit(@PathVariable Long id) {
+		Role role = roleRepo.findById(id).orElse(null);
+		if (role == null) {
+			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Role not found with ID: " + id);
+		}
+		Map<String, Object> body = new HashMap<>();
+		body.put("enabled", role.isSalesQtyEditOnLocked());
+		body.put("mailUsername", role.getAmendmentMailUsername());
+		body.put("designMailUsername", role.getDesignMailUsername());
+		return ResponseEntity.ok(body);
+	}
+
+	/** Users that have an email address — the choices for the amendment mail recipient. */
+	@GetMapping("/api/roles/mail-users")
+	@ResponseBody
+	@PreAuthorize("hasAnyAuthority('ADMIN','SUPER ADMIN','USER_MANAGEMENT_VIEW')")
+	public List<Map<String, Object>> amendmentMailUsers() {
+		List<Map<String, Object>> rows = new ArrayList<>();
+		for (User u : userRepo.findAll()) {
+			if (u.getEmailId() != null && !u.getEmailId().trim().isEmpty()) {
+				Map<String, Object> row = new HashMap<>();
+				row.put("username", u.getUsername());
+				row.put("label", u.getUsername() + " (" + u.getEmailId().trim() + ")");
+				rows.add(row);
+			}
+		}
+		return rows;
+	}
+
+	@PutMapping("/api/roles/{id}/sales-qty-edit")
+	@ResponseBody
+	@PreAuthorize("hasAnyAuthority('ADMIN','SUPER ADMIN','USER_MANAGEMENT_EDIT')")
+	@Transactional
+	public ResponseEntity<?> saveSalesQtyEdit(@PathVariable Long id, @RequestParam("enabled") boolean enabled,
+			@RequestParam(value = "mailUsername", required = false) String mailUsername,
+			@RequestParam(value = "designMailUsername", required = false) String designMailUsername) {
+		Role role = roleRepo.findById(id).orElse(null);
+		if (role == null) {
+			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Role not found with ID: " + id);
+		}
+		String recipient = mailUsername == null ? "" : mailUsername.trim();
+		if (!recipient.isEmpty() && userRepo.findUserByUserName(recipient) == null) {
+			return ResponseEntity.badRequest().body("Unknown mail user: " + recipient);
+		}
+		String designRecipient = designMailUsername == null ? "" : designMailUsername.trim();
+		if (!designRecipient.isEmpty() && userRepo.findUserByUserName(designRecipient) == null) {
+			return ResponseEntity.badRequest().body("Unknown mail user: " + designRecipient);
+		}
+		role.setDesignMailUsername(designRecipient.isEmpty() ? null : designRecipient);
+		role.setSalesQtyEditOnLocked(enabled);
+		role.setAmendmentMailUsername(recipient.isEmpty() ? null : recipient);
+		roleRepo.save(role);
+		return ResponseEntity.ok().build();
+	}
+
+	/** Amount-discrepancy mail setting (SO amount vs Client PO PDF) for one role. */
+	@GetMapping("/api/roles/{id}/discrepancy-mail")
+	@ResponseBody
+	@PreAuthorize("hasAnyAuthority('ADMIN','SUPER ADMIN','USER_MANAGEMENT_VIEW')")
+	public ResponseEntity<?> getDiscrepancyMail(@PathVariable Long id) {
+		Role role = roleRepo.findById(id).orElse(null);
+		if (role == null) {
+			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Role not found with ID: " + id);
+		}
+		Map<String, Object> body = new HashMap<>();
+		body.put("enabled", role.isDiscrepancyMailEnabled());
+		String saved = role.getDiscrepancyMailUsernames();
+		body.put("usernames", saved == null || saved.trim().isEmpty() ? new ArrayList<String>()
+				: java.util.Arrays.asList(saved.split(",")));
+		return ResponseEntity.ok(body);
+	}
+
+	@PutMapping("/api/roles/{id}/discrepancy-mail")
+	@ResponseBody
+	@PreAuthorize("hasAnyAuthority('ADMIN','SUPER ADMIN','USER_MANAGEMENT_EDIT')")
+	@Transactional
+	public ResponseEntity<?> saveDiscrepancyMail(@PathVariable Long id, @RequestParam("enabled") boolean enabled,
+			@RequestParam(value = "usernames", required = false) List<String> usernames) {
+		Role role = roleRepo.findById(id).orElse(null);
+		if (role == null) {
+			return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Role not found with ID: " + id);
+		}
+		Set<String> clean = new java.util.LinkedHashSet<>();
+		if (usernames != null) {
+			for (String name : usernames) {
+				String n = name == null ? "" : name.trim();
+				if (n.isEmpty()) {
+					continue;
+				}
+				if (userRepo.findUserByUserName(n) == null) {
+					return ResponseEntity.badRequest().body("Unknown mail user: " + n);
+				}
+				clean.add(n);
+			}
+		}
+		if (enabled && clean.isEmpty()) {
+			return ResponseEntity.badRequest().body("Select at least one mail id.");
+		}
+		role.setDiscrepancyMailEnabled(enabled);
+		role.setDiscrepancyMailUsernames(clean.isEmpty() ? null : String.join(",", clean));
+		roleRepo.save(role);
+		return ResponseEntity.ok().build();
+	}
+
 	private boolean hasModuleView(Long roleId, String moduleName) {
 		for (RolePermission p : rolePermissionRepo.findByRole_RoleId(roleId)) {
 			if (moduleName.equals(p.getModule())) {
@@ -340,6 +450,7 @@ public class RoleController {
 			if (role.getName().equals(u.getRole())) {
 				u.setRole(null);
 				userRepo.save(u);
+				userAuditService.log(u, "UPDATE", "Role '" + role.getName() + "' removed (role deleted)");
 			}
 		}
 		rolePermissionRepo.deleteByRole_RoleId(id);

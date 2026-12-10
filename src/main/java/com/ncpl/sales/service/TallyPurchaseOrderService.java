@@ -59,7 +59,7 @@ public class TallyPurchaseOrderService {
     private final java.util.concurrent.atomic.AtomicBoolean exportRunning = new java.util.concurrent.atomic.AtomicBoolean();
     private TallyPoSyncJournal autoSyncJournal;
 
-    @Value("${cashflow.tally.server.url:http://192.168.0.174:9000}")
+    @Value("${cashflow.tally.server.url:http://192.168.0.119:9000}")
     private String serverUrl;
 
     @Value("${cashflow.tally.company-name:}")
@@ -112,6 +112,18 @@ public class TallyPurchaseOrderService {
     public ExportResult exportChangedOrders(List<PurchaseOrder> purchaseOrders) throws Exception {
         return exportWithLock(purchaseOrders, true);
     }
+
+    /** Send these POs with the ERP version winning, bypassing the "Tally changed / needs review" hold. */
+    public ExportResult forceExport(List<PurchaseOrder> purchaseOrders) throws Exception {
+        Set<String> numbers = new java.util.HashSet<>();
+        for (PurchaseOrder po : purchaseOrders) numbers.add(po.getPoNumber());
+        forceUnits.set(true);
+        try { return exportWithLock(purchaseOrders, true, numbers); }
+        finally { forceUnits.remove(); }
+    }
+
+    // Forced export sends qty/rate as-is when the ERP unit differs from Tally's base unit and no conversion is configured.
+    private final ThreadLocal<Boolean> forceUnits = new ThreadLocal<>();
 
     public synchronized void acceptTallyVersion(PurchaseOrder order) throws Exception {
         requireConfiguredCompany();
@@ -644,7 +656,7 @@ public class TallyPurchaseOrderService {
             if (amount.compareTo(BigDecimal.ZERO) <= 0) {
                 amount = quantity.multiply(rate).setScale(2, RoundingMode.HALF_UP);
             }
-            int gstRate = itemMaster.getGst();
+            BigDecimal gstRate = item.resolveGstRate(itemMaster);
             String purchaseLedger = resolvePurchaseLedger(interState, gstRate, snapshot);
             String hsnCode = firstNonBlank(item.getHsnCode(), itemMaster.getHsnCode());
             LocalDate dueDate = item.getDelivaryDate() == null ? orderDate : toLocalDate(item.getDelivaryDate());
@@ -666,22 +678,22 @@ public class TallyPurchaseOrderService {
         }
     }
 
-    private String resolvePurchaseLedger(boolean interState, int gstRate, MasterSnapshot snapshot) {
+    private String resolvePurchaseLedger(boolean interState, BigDecimal gstRate, MasterSnapshot snapshot) {
         List<String> candidates = new ArrayList<>();
         if (interState) {
-            if (gstRate == 5) candidates.add("Inter State Purchase 5%");
-            if (gstRate == 12) candidates.add("Interstate Purchase@12%");
-            if (gstRate == 18) candidates.add("Inter-State-Purchase @ 18%");
-            if (gstRate == 28) candidates.add("Interstate Purchase@28%");
-            if (gstRate == 0) candidates.add("Inter State Purchase@0%");
-            if (gstRate == 3) candidates.add("Inter State Purchase@3%");
+            if (gstRate.compareTo(BigDecimal.valueOf(5)) == 0) candidates.add("Inter State Purchase 5%");
+            if (gstRate.compareTo(BigDecimal.valueOf(12)) == 0) candidates.add("Interstate Purchase@12%");
+            if (gstRate.compareTo(BigDecimal.valueOf(18)) == 0) candidates.add("Inter-State-Purchase @ 18%");
+            if (gstRate.compareTo(BigDecimal.valueOf(28)) == 0) candidates.add("Interstate Purchase@28%");
+            if (gstRate.compareTo(BigDecimal.valueOf(0)) == 0) candidates.add("Inter State Purchase@0%");
+            if (gstRate.compareTo(BigDecimal.valueOf(3)) == 0) candidates.add("Inter State Purchase@3%");
         } else {
-            if (gstRate == 0) candidates.add("State Purchase@0%");
-            if (gstRate == 3) candidates.add("State Purchase @3%");
-            if (gstRate == 5) candidates.add("State Purchase 5%");
-            if (gstRate == 12) candidates.add("State Purchase 12%");
-            if (gstRate == 18) candidates.add("State Purchase @ 18%");
-            if (gstRate == 28) candidates.add("State Purchase @ 28%");
+            if (gstRate.compareTo(BigDecimal.valueOf(0)) == 0) candidates.add("State Purchase@0%");
+            if (gstRate.compareTo(BigDecimal.valueOf(3)) == 0) candidates.add("State Purchase @3%");
+            if (gstRate.compareTo(BigDecimal.valueOf(5)) == 0) candidates.add("State Purchase 5%");
+            if (gstRate.compareTo(BigDecimal.valueOf(12)) == 0) candidates.add("State Purchase 12%");
+            if (gstRate.compareTo(BigDecimal.valueOf(18)) == 0) candidates.add("State Purchase @ 18%");
+            if (gstRate.compareTo(BigDecimal.valueOf(28)) == 0) candidates.add("State Purchase @ 28%");
         }
         for (String candidate : candidates) {
             String ledger = snapshot.ledgerNames.get(normalize(candidate));
@@ -691,9 +703,9 @@ public class TallyPurchaseOrderService {
                 + " purchase ledger for " + gstRate + "% GST was not found in Tally.");
     }
 
-    private void addTaxAllocations(Map<String, BigDecimal> taxLedgers, boolean interState, int gstRate,
+    private void addTaxAllocations(Map<String, BigDecimal> taxLedgers, boolean interState, BigDecimal gstRate,
                                    BigDecimal taxableAmount, MasterSnapshot snapshot) {
-        if (gstRate <= 0) return;
+        if (gstRate.signum() <= 0) return;
         if (interState) {
             String ledger = requireLedger(snapshot, igstLedgerCandidates(gstRate), "Input IGST " + gstRate + "%");
             mergeAmount(taxLedgers, ledger, percentage(taxableAmount, gstRate));
@@ -702,7 +714,7 @@ public class TallyPurchaseOrderService {
         String rateText = halfRateText(gstRate);
         String cgst = requireLedger(snapshot, cgstLedgerCandidates(gstRate), "Input CGST " + rateText + "%");
         String sgst = requireLedger(snapshot, sgstLedgerCandidates(gstRate), "Input SGST " + rateText + "%");
-        BigDecimal halfTax = taxableAmount.multiply(BigDecimal.valueOf(gstRate))
+        BigDecimal halfTax = taxableAmount.multiply(gstRate)
                 .divide(BigDecimal.valueOf(200), 2, RoundingMode.HALF_UP);
         mergeAmount(taxLedgers, cgst, halfTax);
         mergeAmount(taxLedgers, sgst, halfTax);
@@ -716,30 +728,30 @@ public class TallyPurchaseOrderService {
         throw new IllegalArgumentException(label + " ledger was not found in Tally.");
     }
 
-    private String[] igstLedgerCandidates(int rate) {
-        return new String[] { "Input Tax IGST@" + rate + "%", "Input Tax IGST @ " + rate + "%",
-                "Input Tax IGST@ " + rate + " %" };
+    private String[] igstLedgerCandidates(BigDecimal rate) {
+        return new String[] { "Input Tax IGST@" + rate.stripTrailingZeros().toPlainString() + "%", "Input Tax IGST @ " + rate.stripTrailingZeros().toPlainString() + "%",
+                "Input Tax IGST@ " + rate.stripTrailingZeros().toPlainString() + " %" };
     }
 
-    private String[] cgstLedgerCandidates(int rate) {
+    private String[] cgstLedgerCandidates(BigDecimal rate) {
         String half = halfRateText(rate);
         return new String[] { "Input Tax-CGST @ " + half + "%", "Input Tax -CGST @ " + half + " %",
                 "Input Tax- CGST @ " + half + "%", "Input- CGST @ " + half + "%" };
     }
 
-    private String[] sgstLedgerCandidates(int rate) {
+    private String[] sgstLedgerCandidates(BigDecimal rate) {
         String half = halfRateText(rate);
         return new String[] { "Input Tax-SGST @ " + half + "%", "Input Tax -SGST @ " + half + " %",
                 "Input Tax- SGST @ " + half + "%", "Input - SGST @ " + half + "%" };
     }
 
-    private String halfRateText(int rate) {
-        BigDecimal half = BigDecimal.valueOf(rate).divide(BigDecimal.valueOf(2));
+    private String halfRateText(BigDecimal rate) {
+        BigDecimal half = rate.divide(BigDecimal.valueOf(2));
         return half.stripTrailingZeros().toPlainString();
     }
 
-    private BigDecimal percentage(BigDecimal amount, int rate) {
-        return amount.multiply(BigDecimal.valueOf(rate)).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+    private BigDecimal percentage(BigDecimal amount, BigDecimal rate) {
+        return amount.multiply(rate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
     }
 
     private void mergeAmount(Map<String, BigDecimal> values, String key, BigDecimal amount) {
@@ -840,9 +852,9 @@ public class TallyPurchaseOrderService {
 
     private static String unitFamily(String unit) {
         String key=normalize(unit).replaceAll("[^A-Z0-9]", "");
-        String[][] families={{"NO","NOS","NUMBER","NUMBERS","PCS","PC","PIECE","PIECES","EACH"},
+        String[][] families={{"NO","NOS","NUMBER","NUMBERS","PCS","PC","PIECE","PIECES","EACH","LOT"},
             {"PAIR","PAIRS"},{"SET","SETS"},{"BOX","BOXS","BOXES"},{"ROLL","ROLLS"},
-            {"MTR","MTRS","METER","METERS","METRE","METRES"},{"KG","KGS","KILOGRAM","KILOGRAMS"},
+            {"MTR","MTRS","METER","METERS","METRE","METRES","RTMS"},{"KG","KGS","KILOGRAM","KILOGRAMS"},
             {"LTR","LTRS","LITER","LITERS","LITRE","LITRES"},{"PKT","PKTS","PACK","PACKS","PACKET","PACKETS"}};
         for(String[] family:families) if(java.util.Arrays.asList(family).contains(key)) return family[0];
         return normalize(unit);
@@ -867,6 +879,10 @@ public class TallyPurchaseOrderService {
         }
         if(unitFamily(source).equals(unitFamily(target)))
             return new BigDecimal[]{qty,rate};
+        if(Boolean.TRUE.equals(forceUnits.get())) {
+            log.warn("Forced PO export: ERP unit '{}' sent as Tally base unit '{}' with no conversion", source, target);
+            return new BigDecimal[]{qty,rate};
+        }
         throw new IllegalArgumentException("ERP unit '"+source+"' differs from Tally base unit '"+target+"'. Configure a Finance-approved tally.po.sync.unit-conversions factor; no implicit conversion was applied.");
     }
 
@@ -1459,10 +1475,10 @@ public class TallyPurchaseOrderService {
         private final LocalDate dueDate;
         private final String purchaseLedger;
         private final String hsnCode;
-        private final int gstRate;
+        private final BigDecimal gstRate;
         PreparedItem(String name, String unit, BigDecimal quantity, BigDecimal rate,
                      BigDecimal amount, LocalDate dueDate, String purchaseLedger,
-                     String hsnCode, int gstRate) {
+                     String hsnCode, BigDecimal gstRate) {
             this.name = name; this.unit = unit; this.quantity = quantity; this.rate = rate;
             this.amount = amount; this.dueDate = dueDate; this.purchaseLedger = purchaseLedger;
             this.hsnCode = hsnCode; this.gstRate = gstRate;

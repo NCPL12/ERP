@@ -37,6 +37,7 @@ $(function(){
 </script>
  <script src="<c:url value="/resources/js/newGoodsReceiptNote.js" />"></script> 
 <script src="<c:url value="/resources/js/pageHeader.js" />"></script>
+<script src="<c:url value="/resources/js/screenDrafts.js" />"></script>
 <script src="${RESOURCES}js/common.js" ></script>
 
 <style>

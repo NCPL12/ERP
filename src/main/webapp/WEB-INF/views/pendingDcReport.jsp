@@ -10,6 +10,7 @@
 <meta charset="ISO-8859-1">
 <title><tiles:insertAttribute name="title" /></title>
 <tiles:insertAttribute name="header-resources" />
+<script>var lockAllButtons = true;</script>
 <link rel="stylesheet" href="<c:url value="/resources/css/salesOrder.css" />">
 <script src="<c:url value="/resources/js/pendingDcreport.js" />"></script>
 <link rel="stylesheet"

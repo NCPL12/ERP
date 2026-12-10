@@ -14,7 +14,8 @@
 
             <body>
               <!-- Main Sidebar Container -->
-              <aside class="main-sidebar sidebar-dark-primary elevation-4 sidebar-no-expand">
+              <aside class="main-sidebar sidebar-dark-primary elevation-4 sidebar-no-expand"
+                data-sidebar-user="<c:out value='${pageContext.request.userPrincipal.name}' />">
                 <!-- Brand Logo -->
                 <security:authorize access="hasAuthority('DASHBOARD_VIEW')">
                   <c:set var="brandHref" value="${pageContext.request.contextPath}/dashboard" />
@@ -93,7 +94,15 @@
                 <nav class="mt-2">
                   <ul class="nav nav-pills nav-sidebar flex-column nav-collapse-hide-child" data-widget="treeview" role="menu"
                     data-accordion="false">
-                    <!-- Add icons to the links using the .nav-icon class
+                    <security:authorize access="hasAnyAuthority('ADMIN','SUPER ADMIN','CASHFLOW_ANALYZER_VIEW')">
+                      <li class="nav-item">
+                        <a href="${pageContext.request.contextPath}/cashflow-analyzer/overview" class="nav-link" target="_blank" rel="noopener">
+                          <i class="nav-icon fas fa-chart-line"></i>
+                          <p>Cashflow Analyzer</p>
+                        </a>
+                      </li>
+                    </security:authorize>
+<!-- Add icons to the links using the .nav-icon class
                with font-awesome or any other icon font library -->
 
                     <!-- Creating Masters -->
@@ -338,6 +347,16 @@
                       </li>
                     </security:authorize>
 
+                    <security:authorize access="hasAnyAuthority('SALES_ORDER_EDIT','PURCHASE_EDIT','GRN_EDIT','DELIVERY_CHALLAN_EDIT')">
+                      <li class="nav-item">
+                        <a href="${pageContext.request.contextPath}/my-drafts"
+                          class="nav-link ${uri == '/my-drafts' ? 'active' : ''}">
+                          <i class="nav-icon fas fa-pencil-alt"></i>
+                          <p>My Drafts</p>
+                        </a>
+                      </li>
+                    </security:authorize>
+
                     <security:authorize
                       access="hasAuthority('ARCHIVES_VIEW')">
                       <!-- Archived section started here -->
@@ -440,6 +459,7 @@
                 <!-- Control sidebar content goes here -->
               </aside>
               <!-- /.control-sidebar -->
+              <script src="${pageContext.request.contextPath}/resources/js/sidebar-state.js"></script>
 
 
             </body>
