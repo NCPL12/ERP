@@ -2,7 +2,6 @@ package com.ncpl.sales.cashflow.service;
 
 import com.ncpl.sales.cashflow.model.Invoice;
 import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 
 import java.io.FileInputStream;
@@ -30,7 +29,7 @@ public class ExcelReaderService {
         List<Invoice> invoices = new ArrayList<>();
 
         try (FileInputStream fis = new FileInputStream(filePath);
-             Workbook workbook = new XSSFWorkbook(fis)) {
+             Workbook workbook = WorkbookFactory.create(fis)) {
 
             Sheet inflowSheet = findSheet(workbook, INFLOW_SHEET_NAMES);
             Sheet outflowSheet = findSheet(workbook, OUTFLOW_SHEET_NAMES);
@@ -69,6 +68,8 @@ public class ExcelReaderService {
             if (outflowSheet != null) {
                 invoices.addAll(readSheet(outflowSheet, Invoice.InvoiceType.OUTFLOW));
             }
+        } catch (org.apache.poi.openxml4j.exceptions.InvalidFormatException e) {
+            throw new IOException("Invalid Excel workbook", e);
         }
 
         if (invoices.isEmpty()) {

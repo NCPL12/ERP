@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="cashflow-base" th:content="@{/cashflow-analyzer}" />
-    <meta name="csrf-token" th:content="${_csrf?.token}" />
-    <meta name="csrf-header" th:content="${_csrf?.headerName}" />
+    <meta name="csrf-token" th:content="${_csrf.token}" />
+    <meta name="csrf-header" th:content="${_csrf.headerName}" />
     <title>Neptune Cash Flow Analyzer - Finance Cash Plan</title>
     <script th:src="@{/cashflow-analyzer/js/module-paths.js}"></script>
     <script>
@@ -13,7 +13,7 @@
         if(localStorage.getItem('financeSidebarCollapsed')==='true') document.documentElement.classList.add('sidebar-precollapsed');
     </script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" th:href="@{/cashflow-analyzer/css/app-theme.css?v=20260825-table-alignment}" />
+    <link rel="stylesheet" th:href="@{/cashflow-analyzer/css/app-theme.css?v=20261113-hide-graphs}" />
     <link rel="stylesheet" th:href="@{/cashflow-analyzer/css/finance-cash-plan.css?v=20260924-simple-statement}" />
 </head>
 <body>
@@ -58,26 +58,39 @@
         <label>Starting month<input type="month" id="startMonth" /></label>
         <label>Plan length<select id="monthCount"><option value="3">3 months</option><option value="6">6 months</option><option value="12">12 months</option></select></label>
         <button class="primary" id="refreshPlan"><i class="fas fa-rotate"></i> Refresh</button>
+        <div role="group" aria-label="Monthly statement view"><button type="button" class="primary" data-plan-view="normal" aria-pressed="true">Normal cash flow</button> <button type="button" class="secondary" data-plan-view="retention" aria-pressed="false">Retention only</button></div>
         <div class="plan-status" id="planStatus" role="status"></div>
     </section>
 
     <section class="plan-card">
         <div class="section-title">
-            <div><h2>Monthly cash flow</h2><p>Net flow = total cash in − total cash out.</p></div>
+            <div><h2 id="statementTitle">Monthly cash flow — excluding retention</h2><p id="statementExplanation">Retention is kept separate from normal monthly cash flow.</p></div>
             <div class="statement-actions">
                 <button class="secondary" id="manualEdit"><i class="fas fa-pen"></i> Edit manually</button>
                 <button class="primary" id="saveManual" hidden><i class="fas fa-floppy-disk"></i> Save</button>
                 <button class="secondary" id="cancelManual" hidden>Cancel</button>
-                <button class="secondary" id="downloadCsv"><i class="fas fa-file-csv"></i> Export CSV</button>
+                <button class="secondary" id="downloadExcel"><i class="fas fa-file-excel"></i> Detailed Excel</button>
+                <button class="secondary" id="downloadCsv"><i class="fas fa-file-csv"></i> Summary CSV</button>
             </div>
         </div>
         <div class="notice-row" id="planNotices"></div>
         <div class="table-wrap"><table class="summary-table"><thead id="summaryHead"></thead><tbody id="summaryBody"></tbody></table></div>
         <p class="support-note">Cash in and cash out are loaded from Tally. Use <strong>Edit manually</strong> to enter monthly adjustments.</p>
     </section>
+    <section class="plan-card" aria-label="Retention balances kept separate">
+        <h2>Retention balances — separate from monthly cash flow</h2>
+        <p>These are outstanding balances, not additional monthly cash receipts or payments.</p>
+        <div class="table-wrap"><table class="summary-table"><tbody>
+        <tr><td>Retention receivable balance</td><td id="retentionReceivableBalance">—</td></tr>
+        <tr><td>Retention payable balance</td><td id="retentionPayableBalance">—</td></tr>
+        <tr><td>Net retention awaiting an expected date</td><td id="retentionAwaitingDate">—</td></tr>
+        </tbody></table></div>
+        <p class="support-note" id="retentionAwaitingCount"></p>
+        <p class="support-note">Set expected retention release/payment dates in Cash Flow Forecast → Retention only → View unscheduled bills.</p>
+    </section>
 </main>
 
 <script th:src="@{/cashflow-analyzer/js/app-theme.js?v=20260924-erp-navigation-2}"></script>
-<script th:src="@{/cashflow-analyzer/js/finance-cash-plan.js?v=20260924-simple-statement}"></script>
+<script th:src="@{/cashflow-analyzer/js/finance-cash-plan.js?v=20261201-faster-load}"></script>
 </body>
 </html>

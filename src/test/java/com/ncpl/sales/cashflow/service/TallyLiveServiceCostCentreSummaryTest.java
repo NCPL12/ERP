@@ -10,19 +10,18 @@ import java.util.ArrayList;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TallyLiveServiceCostCentreSummaryTest {
     @Test
-    void nativeCostCentreReportsRequireAConfiguredCompany() throws Exception {
+    void nativeCostCentreReportsRequireAnExplicitCompany() throws Exception {
         TallyLiveService service = new TallyLiveService();
         setCompanyName(service, "");
-
-        assertThrows(IllegalStateException.class, () -> service.buildCostCentreSummaryRequest(
-                "SITE A", LocalDate.of(2024, 4, 1), LocalDate.of(2026, 9, 26)));
-        assertThrows(IllegalStateException.class, () -> service.buildNativeCostCentreReportRequest(
-                "Cost Centre Breakup", "SITE A", LocalDate.of(2024, 4, 1), LocalDate.of(2026, 9, 26)));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+            () -> service.buildCostCentreSummaryRequest("SITE A", LocalDate.of(2024,4,1), LocalDate.of(2026,9,26)));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+            () -> service.buildNativeCostCentreReportRequest("Cost Centre Breakup", "SITE A", LocalDate.of(2024,4,1), LocalDate.of(2026,9,26)));
     }
 
     @Test

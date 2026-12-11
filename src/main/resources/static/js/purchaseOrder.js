@@ -2125,3 +2125,20 @@ function getAutoPopulateSalesOrdertbySalesOrderId(soId,row,soText){
 	  }); 	
 	//$("#poTable tbody").find("tr:eq('"+row+"')").remove()
 }
+
+
+// Show 18 item rows, then scroll. Recalculated when rows are added/removed.
+$(document).ready(function () {
+	var box = document.querySelector('.po-items-scroll');
+	var body = document.getElementById('table-body');
+	if (!box || !body) return;
+	var MAX_ROWS = 18;
+	function fit() {
+		var head = box.querySelector('thead');
+		var row = body.querySelector('tr');
+		if (!row) return;
+		box.style.maxHeight = (head.offsetHeight + MAX_ROWS * row.offsetHeight + 2) + 'px';
+	}
+	fit();
+	new MutationObserver(fit).observe(body, { childList: true });
+});

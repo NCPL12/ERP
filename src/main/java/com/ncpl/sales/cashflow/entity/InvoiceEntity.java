@@ -20,6 +20,16 @@ import java.time.LocalDateTime;
     @Index(name = "idx_source", columnList = "source")
 })
 public class InvoiceEntity implements Serializable {
+    @Column(name="retention_group_member")
+    private Boolean retention;
+    public Boolean getRetention() { return retention; }
+    public void setRetention(Boolean value) { retention=value; }
+
+    @Column(name="retention_balance_only")
+    private Boolean retentionBalanceOnly;
+    public Boolean getRetentionBalanceOnly() { return retentionBalanceOnly; }
+    public void setRetentionBalanceOnly(Boolean value) { retentionBalanceOnly=value; }
+
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

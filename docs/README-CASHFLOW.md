@@ -1,8 +1,8 @@
 # Neptune ERP — cashflow deployment guide
 
-Branch: `features/cashflow`. Base: `origin/development` (`652adad`). Merge through the team review process into `development`; do not deploy to `main`. This branch contains only the feature described here, its tests/docs, and shared build/ignore requirements. Newer development role/dashboard/returnable functionality is retained.
+Branch: `features/cashflow-latest-20261201`. Base: `origin/development` (`e3a5783`). Merge through the team review process into `development`; keep `main` unchanged. Start with [the latest Cashflow update and deployment steps](CASHFLOW-LATEST-20261201.md), including retention metadata migration V003. Existing ERP login and other development features are retained.
 
-Generated output tracked by the existing development base is removed from the index in this branch; files are retained locally and ignored for future builds. No Finance/customer workbook or generated release is added.
+Generated outputs and local caches remain excluded. No Finance/customer workbook or generated release is added.
 
 ## Prerequisites and files to share
 

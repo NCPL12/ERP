@@ -39,43 +39,55 @@ public class DashboardController {
         return "cashflow/finance-cash-plan";
     }
 
+    /* Unused module disabled: not in use.
     @GetMapping("/analytics")
     public String analytics() {
         return "cashflow/analytics";
     }
+    */
 
     @GetMapping("/cashflow-forecast")
     public String cashflowForecast() {
         return "cashflow/cashflow-forecast";
     }
 
+    /* Unused module disabled: not in use.
     @GetMapping("/due-date-tracker")
     public String dueDateTracker() {
         return "cashflow/due-date-tracker";
     }
+    */
 
+    /* Unused module disabled: not in use.
     @GetMapping("/customer-vendor")
     public String customerVendor() {
         return "cashflow/customer-vendor";
     }
+    */
 
     @GetMapping("/aging-analysis")
     public String agingAnalysis() {
         return "redirect:/cashflow-analyzer/aging";
     }
 
+    /* Unused module disabled: not in use.
     @GetMapping("/top-performers")
     public String topPerformers() {
         return "cashflow/top-performers";
     }
+    */
 
+    /* Unused module disabled: not in use.
     @GetMapping("/debtors-creditors")
     public String debtorsCreditors() {
         return "cashflow/debtors-creditors";
     }
+    */
 
+    /* Unused module disabled: not in use.
     @GetMapping("/recurring-transactions")
     public String recurringTransactions() {
         return "cashflow/recurring-transactions";
     }
+    */
 }

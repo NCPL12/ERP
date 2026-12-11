@@ -2,10 +2,12 @@ package com.ncpl.sales.service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -83,6 +85,34 @@ public class purchaseOrderExcel extends AbstractXlsxView {
 
 	InvoiceExcelLogoService logoService = new InvoiceExcelLogoService();
 	PurchaseSignatureLogo signService = new PurchaseSignatureLogo();
+
+	// Repeated items print as one row; lines differing in rate, GST, HSN or description stay separate.
+	static List<PurchaseItem> clubRepeatedItems(List<PurchaseItem> items) {
+		List<PurchaseItem> sorted = new ArrayList<>(items);
+		Collections.sort(sorted, Comparator.comparingInt(PurchaseItem::getPurchase_item_id));
+		Map<List<Object>, PurchaseItem> rows = new LinkedHashMap<>();
+		for (PurchaseItem item : sorted) {
+			BigDecimal gst = item.getGstRate();
+			List<Object> key = Arrays.asList(item.getModelNo(), item.getPoDescription(), item.getHsnCode(),
+					item.getUnitPrice(), gst == null ? null : gst.stripTrailingZeros());
+			PurchaseItem row = rows.get(key);
+			if (row == null) {
+				// A copy, so the totals are never written back to the saved PO line.
+				row = new PurchaseItem();
+				row.setPurchase_item_id(item.getPurchase_item_id());
+				row.setModelNo(item.getModelNo());
+				row.setPoDescription(item.getPoDescription());
+				row.setDescription(item.getDescription());
+				row.setHsnCode(item.getHsnCode());
+				row.setUnitPrice(item.getUnitPrice());
+				row.setGstRate(gst);
+				rows.put(key, row);
+			}
+			row.setQuantity(row.getQuantity() + item.getQuantity());
+			row.setAmount(row.getAmount() + item.getAmount());
+		}
+		return new ArrayList<>(rows.values());
+	}
 
 	@SuppressWarnings({ "unchecked", "rawtypes", "unused" })
 	@Override
@@ -226,9 +256,7 @@ public class purchaseOrderExcel extends AbstractXlsxView {
 		// SalesOrder salesOrderObject = poObject.get().getSalesOrder();
 		List<PurchaseItem> items = poObject.get().getItems();
 		 System.out.println("Items List"+items.size());
-		// Preserve individual PO lines, which can carry different saved GST rates.
-		List<PurchaseItem> newItems = new ArrayList<>(items);
-		Collections.sort(newItems, Comparator.comparingInt(obj -> obj.getPurchase_item_id()));
+		List<PurchaseItem> newItems = clubRepeatedItems(items);
         System.out.println("newItems List"+newItems.size());
 		
 		// Po Number for inserting into Excel

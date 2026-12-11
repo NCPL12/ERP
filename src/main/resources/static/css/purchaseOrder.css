@@ -20,7 +20,7 @@
 }
 
 #purchaseDiv{
-	height: 400px;
+	min-height: 400px;
 }
 
 .po-items-scroll {

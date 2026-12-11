@@ -45,7 +45,7 @@ class CashflowWebIntegrationTest {
     }
     @Test void erpAdminCanRenderAllFinancePages() throws Exception {
         for(String route:new String[]{"overview","receivables","payables","advances","cost-centres","aging","reconciliation",
-                "analytics","cashflow-forecast","due-date-tracker","customer-vendor","top-performers","debtors-creditors","recurring-transactions"}) {
+                "cashflow-forecast"}) {
             mvc.perform(get("/ncpl-sales/cashflow-analyzer/"+route).contextPath("/ncpl-sales")
                 .with(user("admin").authorities(() -> "ADMIN")))
                 .andExpect(status().isOk())
@@ -54,10 +54,27 @@ class CashflowWebIntegrationTest {
         mvc.perform(get("/cashflow-analyzer/aging-analysis").with(user("admin").authorities(() -> "ADMIN")))
             .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/cashflow-analyzer/aging"));
     }
+    @Test void unusedPagesAreNotRoutable() throws Exception {
+        for(String route:new String[]{"analytics","due-date-tracker","customer-vendor","top-performers","debtors-creditors","recurring-transactions"}) {
+            mvc.perform(get("/cashflow-analyzer/"+route).with(user("admin").authorities(() -> "ADMIN"))).andExpect(status().isNotFound());
+        }
+    }
     @Test void mutationsRequireCsrfWithErpAdminSession() throws Exception {
         mvc.perform(post("/cashflow-analyzer/api/probe").with(user("admin").authorities(() -> "ADMIN")))
             .andExpect(status().isForbidden());
         mvc.perform(post("/cashflow-analyzer/api/probe").with(user("admin").authorities(() -> "ADMIN")).with(csrf().asHeader()))
             .andExpect(status().isOk());
+    }
+    @Test void graphsAreHiddenWhileTheirRoutesRemainAvailable() throws Exception {
+        mvc.perform(get("/ncpl-sales/cashflow-analyzer/css/app-theme.css").contextPath("/ncpl-sales")
+            .with(user("admin").authorities(() -> "ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("[data-graphs-toggle]")))
+            .andExpect(content().string(containsString("display: none !important")));
+        mvc.perform(get("/cashflow-analyzer/cashflow-forecast").with(user("admin").authorities(() -> "ADMIN")))
+            .andExpect(status().isOk()).andExpect(view().name("cashflow/cashflow-forecast"));
+    }
+    @Test void cashflowViewerKeepsTheErpReadOnlyUiRole() throws Exception {
+        mvc.perform(get("/cashflow-analyzer/overview").with(user("finance").authorities(() -> "CASHFLOW_ANALYZER_VIEW")))
+            .andExpect(status().isOk()).andExpect(model().attribute("userRole","ROLE_VIEWER"));
     }
 }

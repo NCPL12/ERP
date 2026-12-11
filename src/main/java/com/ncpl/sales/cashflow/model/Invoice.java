@@ -4,6 +4,32 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 
 public class Invoice {
+    private String projectName;
+    private String projectStatus;
+    private String costCentreNames;
+    private String projectVoucher;
+    private String projectReviewFlag;
+    private String projectCheckedAt;
+    public String getProjectReviewFlag() { return projectReviewFlag; }
+    public void setProjectReviewFlag(String value) { projectReviewFlag=value; }
+    public String getProjectCheckedAt() { return projectCheckedAt; }
+    public void setProjectCheckedAt(String value) { projectCheckedAt=value; }
+    public String getCostCentreNames() { return costCentreNames; }
+    public void setCostCentreNames(String value) { costCentreNames=value; }
+    public String getProjectVoucher() { return projectVoucher; }
+    public void setProjectVoucher(String value) { projectVoucher=value; }
+    public String getProjectName() { return projectName; }
+    public void setProjectName(String value) { projectName=value; }
+    public String getProjectStatus() { return projectStatus; }
+    public void setProjectStatus(String value) { projectStatus=value; }
+    private Boolean retention;
+    public Boolean getRetention() { return retention; }
+    public void setRetention(Boolean value) { retention=value; }
+
+    private Boolean retentionBalanceOnly;
+    public Boolean getRetentionBalanceOnly() { return retentionBalanceOnly; }
+    public void setRetentionBalanceOnly(Boolean value) { retentionBalanceOnly=value; }
+
     public enum AgingMode {
         OVERDUE_ONLY,
         RECEIVABLES_FULL

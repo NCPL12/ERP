@@ -83,7 +83,7 @@ public class ExcelExportService {
 
     public byte[] exportOutstandingInvoices(List<Invoice> invoices, String title) throws IOException {
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
-            Sheet sheet = workbook.createSheet("Outstanding Bills");
+            Sheet sheet = workbook.createSheet(title.startsWith("Retention") ? "Retention Bills" : "Outstanding Bills");
             CellStyle headerStyle = createHeaderStyle(workbook);
             CellStyle numberStyle = createNumberStyle(workbook);
             CellStyle dateStyle = createDateStyle(workbook);
@@ -99,14 +99,23 @@ public class ExcelExportService {
             titleCell.setCellStyle(titleStyle);
 
             Row header = sheet.createRow(2);
-            String[] headers = {"Party Name", "Bill Number", "Bill Date", "Due Date", "Outstanding Amount",
-                    "Status", "Days Overdue", "Days Until Due", "Aging Bucket", "Retention Amount (included in Outstanding)"};
+            boolean projectColumns=title.toLowerCase(java.util.Locale.ROOT).contains("payable")||invoices.stream().anyMatch(i->i.getType()==Invoice.InvoiceType.OUTFLOW);
+            String[] headers = projectColumns ? new String[]{"Party Name", "Bill Number", "Bill Date", "Due Date", "Outstanding Amount",
+                    "Status", "Days Overdue", "Days Until Due", "Aging Bucket", "Project Name", "Project Mapping Status", "Tally Cost Centres", "Matched Tally Voucher", "Project Review Flag", "Project Data Checked"} : new String[]{"Party Name", "Bill Number", "Bill Date", "Due Date", "Outstanding Amount", "Status", "Days Overdue", "Days Until Due", "Aging Bucket"};
             for (int i = 0; i < headers.length; i++) {
                 Cell cell = header.createCell(i);
                 cell.setCellValue(headers[i]);
                 cell.setCellStyle(headerStyle);
             }
 
+            if (title.startsWith("Retention")) header.getCell(4).setCellValue("Retention Amount");
+            CellStyle projectWrap=workbook.createCellStyle();projectWrap.setWrapText(true);projectWrap.setVerticalAlignment(CellStyle.VERTICAL_TOP);
+            CellStyle projectWarning=workbook.createCellStyle();projectWarning.cloneStyleFrom(projectWrap);projectWarning.setFillForegroundColor(IndexedColors.LIGHT_YELLOW.getIndex());projectWarning.setFillPattern(CellStyle.SOLID_FOREGROUND);
+            if(projectColumns){
+                long matched=invoices.stream().filter(i->"Matched".equals(i.getProjectReviewFlag())).count();
+                long cached=invoices.stream().filter(i->"Cached - verify".equals(i.getProjectReviewFlag())).count();
+                sheet.createRow(1).createCell(0).setCellValue("Project review: "+matched+" matched; "+cached+" cached (verify); "+(invoices.size()-matched-cached)+" other flagged rows. All payable amounts are included.");
+            }
             int rowIdx = 3;
             for (Invoice invoice : invoices) {
                 Row row = sheet.createRow(rowIdx++);
@@ -117,15 +126,28 @@ public class ExcelExportService {
                 Cell amountCell = row.createCell(4);
                 amountCell.setCellValue(invoice.getInvoiceValue());
                 amountCell.setCellStyle(numberStyle);
-                row.createCell(5).setCellValue(invoice.isOverdue() ? "Overdue" : "Current");
+                row.createCell(5).setCellValue(Boolean.TRUE.equals(invoice.getRetentionBalanceOnly()) ? "Unallocated retention balance" : (invoice.isOverdue() ? "Overdue" : "Current"));
                 row.createCell(6).setCellValue(invoice.getDaysOverdue());
                 long daysUntilDue = invoice.getDaysUntilDue();
                 if (daysUntilDue != Long.MAX_VALUE) row.createCell(7).setCellValue(daysUntilDue);
                 else row.createCell(7).setCellValue("");
                 row.createCell(8).setCellValue(invoice.getAgingBucket());
-                Cell retentionCell = row.createCell(9);
-                retentionCell.setCellValue(RetentionLedgerClassifier.isRetention(invoice.getCustomerName()) ? invoice.getInvoiceValue() : 0d);
-                retentionCell.setCellStyle(numberStyle);
+                if(projectColumns){
+                    row.createCell(9).setCellValue(invoice.getProjectName()!=null?invoice.getProjectName():"");
+                    row.createCell(10).setCellValue(invoice.getProjectStatus()!=null?invoice.getProjectStatus():"");
+                    row.createCell(11).setCellValue(invoice.getCostCentreNames()!=null?invoice.getCostCentreNames():"");
+                    row.createCell(12).setCellValue(invoice.getProjectVoucher()!=null?invoice.getProjectVoucher():"");
+                    String review=invoice.getProjectReviewFlag()!=null?invoice.getProjectReviewFlag():"Needs review";
+                    Cell flag=row.createCell(13);flag.setCellValue(review);
+                    row.createCell(14).setCellValue(invoice.getProjectCheckedAt()!=null?invoice.getProjectCheckedAt():"");
+                    for(int col=9;col<=14;col++)row.getCell(col).setCellStyle(projectWrap);
+                    if(!"Matched".equals(review)){
+                        flag.setCellStyle(projectWarning);
+                    }
+                    int longest=Math.max(row.getCell(9).getStringCellValue().length(),Math.max(row.getCell(10).getStringCellValue().length(),row.getCell(11).getStringCellValue().length()));
+                    row.setHeightInPoints(Math.min(400,Math.max(30,((longest+39)/40)*15+4)));
+                }
+
             }
 
             for (int i = 0; i < headers.length; i++) {

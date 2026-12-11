@@ -16,10 +16,10 @@
 <title><tiles:insertAttribute name="title" /></title>
 <tiles:insertAttribute name="header-resources" />
 <link rel="stylesheet" href="<c:url value="/resources/css/salesOrder.css" />">
-<link rel="stylesheet" href="<c:url value="/resources/css/purchaseOrder.css" />">
+<link rel="stylesheet" href="<c:url value="/resources/css/purchaseOrder.css?v=20261202" />">
 
 
-<script src="<c:url value="/resources/js/purchaseOrder.js?v=20261106-po-gst" />"></script>
+<script src="<c:url value="/resources/js/purchaseOrder.js?v=20261202-po-18rows" />"></script>
 <script src="<c:url value="/resources/js/pageHeader.js" />"></script>
 <script src="${RESOURCES}js/common.js" ></script>
 <script type="text/javascript">

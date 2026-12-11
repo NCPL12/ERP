@@ -14,6 +14,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -40,7 +41,9 @@ class TallySyncServiceSnapshotSafetyTest {
         when(invoices.findBySource("TALLY")).thenReturn(existing);
         when(tally.fetchOutstandingBills()).thenReturn(Collections.emptyList());
 
-        assertThrows(IllegalStateException.class, () -> service.syncTallyInvoices(false));
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+            () -> service.syncTallyInvoices(false));
+        assertTrue(failure.getMessage().contains("previous values were preserved"));
 
         verify(invoices, never()).save(any(InvoiceEntity.class));
         verify(invoices, never()).deleteAll(any());

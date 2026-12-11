@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS cashflow_invoices (
  invoice_date DATE, due_date DATE, expected_cash_date DATE,
  cashflow_remarks VARCHAR(1000), invoice_value DECIMAL(15,2) NOT NULL,
  invoice_type VARCHAR(20) NOT NULL, source VARCHAR(50),
+ retention_group_member BOOLEAN NULL, retention_balance_only BOOLEAN NULL,
  reconciled BOOLEAN NOT NULL DEFAULT FALSE, created_at DATETIME, updated_at DATETIME,
  INDEX idx_customer_name (customer_name), INDEX idx_invoice_type (invoice_type),
  INDEX idx_invoice_date (invoice_date), INDEX idx_due_date (due_date),
