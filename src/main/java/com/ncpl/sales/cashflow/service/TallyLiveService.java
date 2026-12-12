@@ -37,7 +37,7 @@ public class TallyLiveService {
     private static final Pattern CREDIT_PERIOD = Pattern.compile("(\\d+)\\s*(day|week|month|year)", Pattern.CASE_INSENSITIVE);
 
 
-    @Value("${cashflow.tally.server.url:http://localhost:9000}")
+    @Value("${cashflow.tally.server.url:http://192.168.0.100:9000}")
     private String serverUrl;
 
     @Value("${cashflow.tally.company-name:}")

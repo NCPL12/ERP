@@ -38,6 +38,8 @@ public class LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHandler i
 		LANDING_PAGES.put("REPORTS_VIEW", "/sales_report");
 		LANDING_PAGES.put("ARCHIVES_VIEW", "/salesList_archived");
 		LANDING_PAGES.put("USER_MANAGEMENT_VIEW", "/user-management");
+		// Cashflow-only roles need a valid landing page after login.
+		LANDING_PAGES.put("CASHFLOW_ANALYZER_VIEW", "/cashflow-analyzer/overview");
 	}
 
 	@Override
