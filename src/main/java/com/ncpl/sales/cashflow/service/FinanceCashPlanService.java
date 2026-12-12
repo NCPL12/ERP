@@ -28,6 +28,7 @@ public class FinanceCashPlanService {
             SALES_PROJECTION, CUSTOMER_ADVANCE, ONE_TIME_EXPENSE, MANUAL_CASH_IN, MANUAL_CASH_OUT));
 
     private final InvoiceRepository invoiceRepository;
+    private final CashPlanPaymentTerms paymentTerms;
     private final FinanceCashPlanEntryRepository entryRepository;
     private final FinanceCashPlanSettingsRepository settingsRepository;
     private final RecurringTransactionRepository recurringRepository;
@@ -36,6 +37,11 @@ public class FinanceCashPlanService {
                                   FinanceCashPlanEntryRepository entryRepository,
                                   FinanceCashPlanSettingsRepository settingsRepository,
                                   RecurringTransactionRepository recurringRepository) {
+        this(invoiceRepository,entryRepository,settingsRepository,recurringRepository,new CashPlanPaymentTerms(new com.fasterxml.jackson.databind.ObjectMapper()));
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public FinanceCashPlanService(InvoiceRepository invoiceRepository,FinanceCashPlanEntryRepository entryRepository,FinanceCashPlanSettingsRepository settingsRepository,RecurringTransactionRepository recurringRepository,CashPlanPaymentTerms paymentTerms){
+        this.paymentTerms=paymentTerms;
         this.invoiceRepository = invoiceRepository;
         this.entryRepository = entryRepository;
         this.settingsRepository = settingsRepository;
@@ -44,32 +50,76 @@ public class FinanceCashPlanService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> buildPlan(YearMonth startMonth, int monthCount) {
+        return buildPlan(startMonth, monthCount, false);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> buildPlan(YearMonth startMonth, int monthCount, boolean retentionOnly) {
         if (monthCount < 1 || monthCount > 12) throw new IllegalArgumentException("Months must be between 1 and 12.");
         LocalDate from = startMonth.atDay(1);
         LocalDate to = startMonth.plusMonths(monthCount - 1L).atEndOfMonth();
         List<MonthBucket> buckets = new ArrayList<>();
         for (int i = 0; i < monthCount; i++) buckets.add(new MonthBucket(startMonth.plusMonths(i)));
 
+        List<Map<String, Object>> detailRows = new ArrayList<>();
         List<InvoiceEntity> tallyBills = invoiceRepository.findBySource("TALLY");
+        BigDecimal retentionIn = BigDecimal.ZERO, retentionOut = BigDecimal.ZERO;
+        BigDecimal awaitingIn = BigDecimal.ZERO, awaitingOut = BigDecimal.ZERO;
+        int awaitingCount = 0;
+        LocalDate today = LocalDate.now();
+        for (InvoiceEntity bill : tallyBills) {
+            if (!RetentionLedgerClassifier.isRetentionRecord(bill)) continue;
+            BigDecimal amount = safe(bill.getInvoiceValue());
+            boolean inflow = bill.getInvoiceType() == InvoiceEntity.InvoiceType.INFLOW;
+            if (inflow) retentionIn = retentionIn.add(amount); else retentionOut = retentionOut.add(amount);
+            if (bill.getExpectedCashDate() == null || bill.getExpectedCashDate().isBefore(today)) {
+                if (inflow) awaitingIn = awaitingIn.add(amount); else awaitingOut = awaitingOut.add(amount);
+                awaitingCount++;
+            }
+        }
+        LiveCashPlanTerms.Result terms=retentionOnly?new LiveCashPlanTerms.Result(Collections.emptyList(),"RETENTION_ONLY",null,null,0):paymentTerms.resolve(tallyBills);
+        List<CashPlanPaymentTerms.Rule> rules=terms.rules;
+        BigDecimal commissioningBalance=BigDecimal.ZERO, commissioningAwaiting=BigDecimal.ZERO, paymentTermsReviewBalance=BigDecimal.ZERO;
+        int paymentTermsAppliedCount=0,paymentTermsReviewCount=0;
         int missingCashDate = 0;
         int overdueMovedToFirstMonth = 0;
         for (InvoiceEntity bill : tallyBills) {
-            LocalDate cashDate = bill.getExpectedCashDate() != null ? bill.getExpectedCashDate() : bill.getDueDate();
+            if (RetentionLedgerClassifier.isRetentionRecord(bill) != retentionOnly) continue;
+            BigDecimal normalAmount=bill.getInvoiceValue();
+            if(!retentionOnly){
+                CashPlanPaymentTerms.Allocation allocation=paymentTerms.allocation(bill,tallyBills,rules);
+                if(allocation.review){paymentTermsReviewBalance=paymentTermsReviewBalance.add(safe(bill.getInvoiceValue()));paymentTermsReviewCount++;detailRows.add(detail(bill,"Payment terms need review",bill.getInvoiceValue(),null,null,false));continue;}
+                normalAmount=allocation.normal;
+                if(allocation.applied){
+                    paymentTermsAppliedCount++;
+                    commissioningBalance=commissioningBalance.add(allocation.held);
+                    boolean scheduled=allocation.expectedDate!=null&&!allocation.expectedDate.isBefore(today);
+                    detailRows.add(detail(bill,"Testing / commissioning / deferred collection",allocation.held,allocation.expectedDate,scheduled?bucketFor(buckets,allocation.expectedDate):null,scheduled&&bucketFor(buckets,allocation.expectedDate)!=null));
+                    if(allocation.expectedDate==null||allocation.expectedDate.isBefore(today))commissioningAwaiting=commissioningAwaiting.add(allocation.held);
+                    else {MonthBucket milestoneBucket=bucketFor(buckets,allocation.expectedDate);if(milestoneBucket!=null){milestoneBucket.commissioningCashIn=milestoneBucket.commissioningCashIn.add(allocation.held);}}
+                }
+            }
+            LocalDate cashDate = retentionOnly ? bill.getExpectedCashDate()
+                    : (bill.getExpectedCashDate() != null ? bill.getExpectedCashDate() : bill.getDueDate());
+            if (retentionOnly && cashDate != null && cashDate.isBefore(today)) cashDate = null;
             if (cashDate == null || bill.getInvoiceValue() == null) {
                 missingCashDate++;
+                detailRows.add(detail(bill,retentionOnly?"Retention awaiting date":"Missing cash date",normalAmount,null,null,false));
                 continue;
             }
             if (cashDate.isBefore(from)) {
+                if (retentionOnly) { detailRows.add(detail(bill,"Retention before plan period",normalAmount,cashDate,null,false)); continue; }
                 cashDate = from;
                 overdueMovedToFirstMonth++;
             }
             MonthBucket bucket = bucketFor(buckets, cashDate);
+            detailRows.add(detail(bill,retentionOnly?"Retention release / payment":"Tally outstanding",normalAmount,cashDate,bucket,bucket!=null));
             if (bucket == null) continue;
             if (bill.getInvoiceType() == InvoiceEntity.InvoiceType.INFLOW) {
-                bucket.tallyReceivables = bucket.tallyReceivables.add(bill.getInvoiceValue());
+                bucket.tallyReceivables = bucket.tallyReceivables.add(normalAmount);
                 bucket.receivableCount++;
             } else if (bill.getInvoiceType() == InvoiceEntity.InvoiceType.OUTFLOW) {
-                bucket.tallyPayables = bucket.tallyPayables.add(bill.getInvoiceValue());
+                bucket.tallyPayables = bucket.tallyPayables.add(normalAmount);
                 bucket.payableCount++;
             }
         }
@@ -78,24 +128,44 @@ public class FinanceCashPlanService {
                 .findByActiveTrueAndPlannedDateBetweenOrderByPlannedDateAsc(from, to);
         int manualEntryCount = 0;
         for (FinanceCashPlanEntryEntity entry : entries) {
+            if (retentionOnly) continue; // Normal manual cash adjustments are never retention releases.
             MonthBucket bucket = bucketFor(buckets, entry.getPlannedDate());
             if (bucket == null) continue;
             if (MANUAL_CASH_IN.equals(entry.getEntryType())) {
                 bucket.manualCashIn = bucket.manualCashIn.add(safe(entry.getAmount()));
+                detailRows.add(manualDetail(entry,bucket));
                 manualEntryCount++;
             } else if (MANUAL_CASH_OUT.equals(entry.getEntryType())) {
                 bucket.manualCashOut = bucket.manualCashOut.add(safe(entry.getAmount()));
+                detailRows.add(manualDetail(entry,bucket));
                 manualEntryCount++;
             }
         }
         List<Map<String, Object>> periods = new ArrayList<>();
         for (MonthBucket bucket : buckets) {
-            BigDecimal totalCashIn = bucket.tallyReceivables.add(bucket.manualCashIn);
+            BigDecimal totalCashIn = bucket.tallyReceivables.add(bucket.commissioningCashIn).add(bucket.manualCashIn);
             BigDecimal totalCashOut = bucket.tallyPayables.add(bucket.manualCashOut);
             periods.add(bucket.toMap(totalCashIn, totalCashOut, totalCashIn.subtract(totalCashOut)));
         }
 
         Map<String, Object> response = new LinkedHashMap<>();
+        response.put("detailRows", detailRows);
+        response.put("retentionOnly", retentionOnly);
+        response.put("paymentTermsSource",terms.source);
+        response.put("paymentTermsCheckedAt",terms.checkedAt);
+        response.put("paymentTermsWarning",terms.warning);
+        response.put("paymentTermsCheckedVouchers",terms.checkedVouchers);
+        response.put("paymentTermsDeferredLabel",rules.stream().anyMatch(r->"DEFERRED_PAYMENT_TERMS".equals(r.classification))?"deferred payment-term":"commissioning");
+        response.put("commissioningBalance",commissioningBalance);
+        response.put("commissioningAwaitingDate",commissioningAwaiting);
+        response.put("paymentTermsAppliedCount",paymentTermsAppliedCount);
+        response.put("paymentTermsReviewCount",paymentTermsReviewCount);
+        response.put("paymentTermsReviewBalance",paymentTermsReviewBalance);
+        response.put("retentionReceivablesBalance", retentionIn);
+        response.put("retentionPayablesBalance", retentionOut);
+        response.put("retentionAwaitingDateReceivables", awaitingIn);
+        response.put("retentionAwaitingDatePayables", awaitingOut);
+        response.put("retentionAwaitingDateCount", awaitingCount);
         response.put("from", from.toString());
         response.put("to", to.toString());
         response.put("monthCount", monthCount);
@@ -206,7 +276,12 @@ public class FinanceCashPlanService {
         LocalDate from = startMonth.atDay(1);
         LocalDate to = startMonth.plusMonths(monthCount - 1L).atEndOfMonth();
         List<Map<String, Object>> result = new ArrayList<>();
-        for (InvoiceEntity invoice : invoiceRepository.findBySource("TALLY")) {
+        List<InvoiceEntity> scheduleSnapshot=invoiceRepository.findBySource("TALLY");
+        List<CashPlanPaymentTerms.Rule> scheduleRules=paymentTerms.resolve(scheduleSnapshot).rules;
+        for (InvoiceEntity invoice : scheduleSnapshot) {
+            CashPlanPaymentTerms.Allocation allocation=paymentTerms.allocation(invoice,scheduleSnapshot,scheduleRules);
+            if(allocation.review)continue;
+            if (RetentionLedgerClassifier.isRetentionRecord(invoice)) continue;
             LocalDate effective = invoice.getExpectedCashDate() != null ? invoice.getExpectedCashDate() : invoice.getDueDate();
             if (effective != null && effective.isAfter(to)) continue;
             Map<String, Object> row = new LinkedHashMap<>();
@@ -217,7 +292,7 @@ public class FinanceCashPlanService {
             row.put("dueDate", invoice.getDueDate());
             row.put("expectedCashDate", invoice.getExpectedCashDate());
             row.put("effectiveCashDate", effective == null || effective.isBefore(from) ? from : effective);
-            row.put("amount", invoice.getInvoiceValue());
+            row.put("amount", allocation.normal);
             row.put("direction", invoice.getInvoiceType());
             row.put("remarks", invoice.getCashflowRemarks());
             row.put("overdue", effective != null && effective.isBefore(from));
@@ -313,6 +388,26 @@ public class FinanceCashPlanService {
         return date.withDayOfMonth(Math.min(Math.max(day, 1), YearMonth.from(date).lengthOfMonth()));
     }
 
+    private Map<String, Object> detail(InvoiceEntity bill,String component,BigDecimal amount,LocalDate cashDate,MonthBucket bucket,boolean included) {
+        Map<String,Object> row=new LinkedHashMap<>();
+        row.put("party",bill.getCustomerName()); row.put("billNumber",bill.getInvoiceNumber());
+        row.put("invoiceDate",bill.getInvoiceDate()); row.put("dueDate",bill.getDueDate());
+        row.put("expectedCashDate",bill.getExpectedCashDate()); row.put("cashDate",cashDate);
+        row.put("month",bucket==null?null:bucket.month.toString()); row.put("included",included);
+        row.put("component",component); row.put("direction",bill.getInvoiceType().name());
+        row.put("amount",safe(amount)); row.put("originalOutstanding",bill.getInvoiceValue());
+        row.put("remarks",bill.getCashflowRemarks()); row.put("source","TALLY");
+        return row;
+    }
+    private Map<String,Object> manualDetail(FinanceCashPlanEntryEntity entry,MonthBucket bucket) {
+        Map<String,Object> row=new LinkedHashMap<>();
+        row.put("party",entry.getPartyName()); row.put("billNumber",""); row.put("cashDate",entry.getPlannedDate());
+        row.put("month",bucket.month.toString()); row.put("included",true); row.put("component",entry.getDescription());
+        row.put("direction",MANUAL_CASH_IN.equals(entry.getEntryType())?"INFLOW":"OUTFLOW");
+        row.put("amount",safe(entry.getAmount())); row.put("remarks",entry.getNotes()); row.put("source","MANUAL");
+        return row;
+    }
+
     private BigDecimal safe(BigDecimal value) { return value == null ? BigDecimal.ZERO : value; }
     private String trimToNull(String value) {
         if (value == null || value.trim().isEmpty()) return null;
@@ -322,6 +417,7 @@ public class FinanceCashPlanService {
     private static final class MonthBucket {
         private final YearMonth month;
         private BigDecimal tallyReceivables = BigDecimal.ZERO;
+        private BigDecimal commissioningCashIn=BigDecimal.ZERO;
         private BigDecimal manualCashIn = BigDecimal.ZERO;
         private BigDecimal tallyPayables = BigDecimal.ZERO;
         private BigDecimal manualCashOut = BigDecimal.ZERO;
@@ -335,6 +431,7 @@ public class FinanceCashPlanService {
             result.put("month", month.toString());
             result.put("label", month.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)));
             result.put("tallyCashIn", tallyReceivables);
+            result.put("commissioningCashIn",commissioningCashIn);
             result.put("manualCashIn", manualCashIn);
             result.put("totalCashIn", totalCashIn);
             result.put("tallyCashOut", tallyPayables);

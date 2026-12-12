@@ -89,6 +89,7 @@ public class InvoicePdf extends PdfPageEventHelper {
 		String path = null;
 
 		String FILE_LOCATION = System.getProperty("user.home") + File.separator + "PDF_FILES";
+		new File(FILE_LOCATION).mkdirs();
 
 		path = FILE_LOCATION + File.separator + fileName;
 		System.out.println(path + "path>>>>>>>>>");
@@ -887,6 +888,7 @@ public class InvoicePdf extends PdfPageEventHelper {
 		String path = null;
 
 		String FILE_LOCATION = System.getProperty("user.home") + File.separator + "PDF_FILES";
+		new File(FILE_LOCATION).mkdirs();
 
 		path = FILE_LOCATION + File.separator + fileName;
 		System.out.println(path + "path>>>>>>>>>");

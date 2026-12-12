@@ -27,7 +27,7 @@ response.setHeader("Pragma", "no-cache"); // HTTP 1.0.
 
 
 
-	<link rel="stylesheet" href="${pageContext.request.contextPath}/resources/css/salesOrder.css">
+	<link rel="stylesheet" href="${pageContext.request.contextPath}/resources/css/salesOrder.css?v=20261211-design-icon">
 	<script src="<c:url value="/resources/js/salesOrder.js" />"></script>
 	<script src="${RESOURCES}js/common.js" ></script>
 

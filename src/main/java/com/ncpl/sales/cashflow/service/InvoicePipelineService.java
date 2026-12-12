@@ -40,6 +40,8 @@ public class InvoicePipelineService {
     private final TallyLiveService tallyLiveService;
     private final Map<String, CachedPipeline> cache = new ConcurrentHashMap<>();
     private final Object refreshLock = new Object();
+    @org.springframework.beans.factory.annotation.Value("${cashflow.standalone:false}")
+    private boolean standalone;
     private static final long CACHE_TTL_MILLIS = 10L * 60L * 1000L;
 
     public InvoicePipelineService(JdbcTemplate jdbcTemplate, TallyLiveService tallyLiveService) {
@@ -48,6 +50,24 @@ public class InvoicePipelineService {
     }
 
     public Map<String, Object> load(LocalDate from, LocalDate to) throws Exception {
+        if (standalone) {
+            if (from == null || to == null || from.isAfter(to)) {
+                throw new IllegalArgumentException("From date must be on or before To date.");
+            }
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("from", from.toString()); empty.put("to", to.toString());
+            empty.put("records", new ArrayList<>()); empty.put("periods", new ArrayList<>());
+            for (String field : new String[]{"tallyPurchaseVoucherCount", "tallySalesVoucherCount",
+                    "tallySalesWithSoReferenceCount", "vendorNotBookedCount", "erpVendorInvoiceMissingCount",
+                    "tallyVendorNotBookedCount", "clientInvoiceMissingCount", "completeCount", "reviewRequiredCount"}) {
+                empty.put(field, 0);
+            }
+            empty.put("tallyAvailable", false); empty.put("tallySalesAvailable", false);
+            empty.put("available", false);
+            empty.put("note", "ERP invoice linkage is unavailable in the standalone Cashflow database. GRN, PO, SO and client-invoice records require the integrated ERP application. Cashflow and Tally outstanding reports remain available.");
+            empty.put("dataRefreshedAt", LocalDateTime.now().toString());
+            return empty;
+        }
         String key = cacheKey(from, to);
         CachedPipeline cached = cache.get(key);
         if (cached != null && System.currentTimeMillis() - cached.createdAt < CACHE_TTL_MILLIS) {
@@ -62,6 +82,7 @@ public class InvoicePipelineService {
 
     @Scheduled(initialDelay = 15000L, fixedDelay = 300000L)
     public void warmDefaultPipeline() {
+        if (standalone) return; // Portable installs have no ERP operational database to warm.
         LocalDate to = LocalDate.now();
         LocalDate from = to.minusDays(89);
         try {

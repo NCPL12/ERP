@@ -23,11 +23,29 @@ public class FinanceCashPlanController {
 
     public FinanceCashPlanController(FinanceCashPlanService service) { this.service = service; }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ncpl.sales.cashflow.service.LiveCashPlanTerms liveTerms;
+
+    @GetMapping("/export")
+    public ResponseEntity<?> export(@RequestParam(required=false) String startMonth,
+                                    @RequestParam(defaultValue="3") int months,
+                                    @RequestParam(defaultValue="false") boolean retentionOnly) {
+        try {
+            Map<String,Object> plan=service.buildPlan(parseMonth(startMonth),months,retentionOnly);
+            byte[] workbook=new com.ncpl.sales.cashflow.service.CashPlanExcelExport().export(plan);
+            return ResponseEntity.ok().header("Content-Disposition","attachment; filename="+(retentionOnly?"Retention-Cash-Plan":"Detailed-Cash-Plan")+".xlsx")
+                    .contentType(org.springframework.http.MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).body(workbook);
+        } catch(Exception error) { return badRequest(error); }
+    }
+
     @GetMapping("/summary")
     public ResponseEntity<?> summary(@RequestParam(required = false) String startMonth,
-                                     @RequestParam(defaultValue = "3") int months) {
+                                     @RequestParam(defaultValue = "3") int months,
+                                     @RequestParam(defaultValue = "false") boolean retentionOnly,
+                                     @RequestParam(defaultValue = "false") boolean fresh) {
         try {
-            return ResponseEntity.ok(service.buildPlan(parseMonth(startMonth), months));
+            if (fresh && liveTerms != null) liveTerms.recheckNext();
+            return ResponseEntity.ok(service.buildPlan(parseMonth(startMonth), months, retentionOnly));
         } catch (Exception e) {
             return badRequest(e);
         }

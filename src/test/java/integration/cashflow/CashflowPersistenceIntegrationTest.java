@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @ActiveProfiles("cashflow-module-test")
 @SpringBootTest(classes=CashflowPersistenceIntegrationTest.Config.class, properties={
-    "spring.datasource.url=jdbc:h2:mem:cashflowmodule;DB_CLOSE_DELAY=-1",
+    "spring.datasource.url=jdbc:h2:mem:cashflowmodule;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
     "spring.datasource.driver-class-name=org.h2.Driver", "spring.datasource.username=sa", "spring.datasource.password=",
     "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect", "spring.jpa.hibernate.ddl-auto=create-drop",
     "cashflow.tally.sync.enabled=true", "spring.main.allow-bean-definition-overriding=false"})

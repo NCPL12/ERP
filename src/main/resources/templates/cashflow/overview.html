@@ -3,20 +3,20 @@
 
 <head>
     <meta name="cashflow-base" th:content="@{/cashflow-analyzer}" />
-    <meta name="csrf-token" th:content="${_csrf?.token}" />
-    <meta name="csrf-header" th:content="${_csrf?.headerName}" />
+    <meta name="csrf-token" th:content="${_csrf.token}" />
+    <meta name="csrf-header" th:content="${_csrf.headerName}" />
     <script th:src="@{/cashflow-analyzer/js/module-paths.js}"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="user-role" th:content="${userRole}" />
-    <meta name="csrf-token" th:content="${_csrf?.token}" />
-    <meta name="csrf-header" th:content="${_csrf?.headerName}" />
+    <meta name="csrf-token" th:content="${_csrf.token}" />
+    <meta name="csrf-header" th:content="${_csrf.headerName}" />
     <title>Neptune Cash Flow Analyzer - Overview</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     <link rel="stylesheet" th:href="@{/cashflow-analyzer/css/animations.css}" />
     <script>document.documentElement.setAttribute('data-theme',localStorage.getItem('neptuneColorTheme')||((window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'));</script>
-    <link rel="stylesheet" th:href="@{/cashflow-analyzer/css/app-theme.css?v=20260825-table-alignment}">
+    <link rel="stylesheet" th:href="@{/cashflow-analyzer/css/app-theme.css?v=20261119-aging-contrast}">
     <style>
         body {
             background: #f0f4f8;
@@ -1421,11 +1421,10 @@
         #outstandingRetentionTotal { font-weight: 800; }
     </style>
     <script>
-        // Per tab, so it plays each time Cashflow Analyzer is opened from the ERP (not on in-page reloads).
-        if (sessionStorage.getItem('neptuneWelcomeShown') === 'true') {
+        if (localStorage.getItem('neptuneWelcomeShown') === 'true') {
             document.documentElement.classList.add('skip-welcome');
         } else {
-            sessionStorage.setItem('neptuneWelcomeShown', 'true');
+            localStorage.setItem('neptuneWelcomeShown', 'true');
         }
         if (localStorage.getItem('financeSidebarCollapsed') === 'true') {
             document.documentElement.classList.add('sidebar-precollapsed');
@@ -1504,6 +1503,7 @@
                 <i class="fas fa-moon" data-theme-icon></i><span data-theme-label>Dark mode</span>
             </button>
             <a class="erp-back-link" th:if="${!cashflowStandalone}" th:href="@{/dashboard}" title="Back to ERP Dashboard"><i class="fas fa-arrow-left"></i><span>Back to ERP</span></a>
+            <a class="erp-back-link" th:if="${cashflowStandalone and #httpServletRequest.userPrincipal != null and !#httpServletRequest.userPrincipal.authorities.?[authority == 'ADMIN' or authority == 'SUPER ADMIN'].isEmpty()}" th:href="@{/cashflow-analyzer/users}"><i class="fas fa-users"></i><span>Manage users</span></a>
             <form th:action="@{/logout}" method="post">
                 <button type="submit" onclick="localStorage.removeItem('neptuneWelcomeShown'); sessionStorage.removeItem('neptuneWelcomeShown')"><i class="fas fa-right-from-bracket me-2"></i><span>Logout</span></button>
             </form>
@@ -1759,7 +1759,7 @@
                         <table class="table table-hover outstanding-table">
                             <colgroup>
                                 <col class="col-party"><col class="col-bill"><col class="col-date"><col class="col-date"><col class="col-age">
-                                <col class="col-amount"><col class="col-retention"><col class="col-days"><col class="col-status">
+                                <col class="col-amount"><col class="col-retention" hidden><col class="col-days"><col class="col-status">
                             </colgroup>
                             <thead><tr>
                                 <th class="col-party" aria-sort="none"><button type="button" class="outstanding-sort" data-sort="partyName">Party <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
@@ -1767,8 +1767,8 @@
                                 <th class="col-date" aria-sort="none"><button type="button" class="outstanding-sort" data-sort="invoiceDate">Bill Date <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
                                 <th class="col-date" aria-sort="none"><button type="button" class="outstanding-sort" data-sort="dueDate">Due Date <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
                                 <th class="col-age" aria-sort="none"><button type="button" class="outstanding-sort" data-sort="billAgeDays">Bill Age <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
-                                <th class="col-amount" aria-sort="none"><button type="button" class="outstanding-sort" data-sort="amount">Outstanding <span id="outstandingFilteredTotal" aria-live="polite">—</span> <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
-                                <th class="col-retention" aria-sort="none" title="Retention is included in Outstanding; do not add it again"><button type="button" class="outstanding-sort" data-sort="retentionAmount">Retention <span id="outstandingRetentionTotal" aria-live="polite">—</span> <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
+                                <th class="col-amount" aria-sort="none"><button type="button" class="outstanding-sort" data-sort="amount"><span id="outstandingAmountLabel">Outstanding</span> <span id="outstandingFilteredTotal" aria-live="polite">—</span> <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
+                                <th class="col-retention" hidden aria-sort="none" title="Retention is displayed separately from normal outstanding"><button type="button" class="outstanding-sort" data-sort="retentionAmount">Retention <span id="outstandingRetentionTotal" aria-live="polite">—</span> <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
                                 <th class="col-days" aria-sort="none"><button type="button" class="outstanding-sort" data-sort="days">Days <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
                                 <th class="col-status" aria-sort="none"><button type="button" class="outstanding-sort" data-sort="status">Status <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
                             </tr></thead>
@@ -1978,6 +1978,7 @@
                     <div class="tile-value color-red">Match</div>
                     <div class="tile-subtitle">Receivables & Payables</div>
                 </div>
+<!--/* Recurring transactions page disabled: not in use.
                 <div class="metric-tile clickable" data-bs-toggle="modal" data-bs-target="#recurringTransactionsModal">
                     <div class="tile-header">
                         <span class="tile-icon color-orange"><i class="fas fa-redo"></i></span>
@@ -1986,6 +1987,7 @@
                     <div class="tile-value color-orange">Identify</div>
                     <div class="tile-subtitle">Regular Transactions</div>
                 </div>
+*/-->
             </div>
 
             <!-- Placeholder for original tables -->
@@ -2353,13 +2355,13 @@
     <script th:src="@{/cashflow-analyzer/js/auth.js?v=20260825-csrf-fix}"></script>
     <script th:src="@{/cashflow-analyzer/js/common-filters.js}"></script>
     <script th:src="@{/cashflow-analyzer/js/app-theme.js?v=20260924-erp-navigation-2}"></script>
-<script th:src="@{/cashflow-analyzer/js/overview-dashboard.js?v=20261009-retention}"></script>
+<script th:src="@{/cashflow-analyzer/js/overview-dashboard.js?v=20261119-aging-reconciliation}"></script>
     <script th:src="@{/cashflow-analyzer/js/reconciliation.js?v=20260824-dark-contrast}"></script>
     <script th:inline="javascript">
         // Small bridge for any remaining inline needs
     </script>
     <div th:replace='~{cashflow/reconciliation :: modal}'></div>
     <div th:replace='~{cashflow/aging-analysis-modal :: modal}'></div>
-    <div th:replace='~{cashflow/recurring-transactions :: modal}'></div>
+    <!--/* <div th:replace='~{cashflow/recurring-transactions :: modal}'></div> */-->
 </body>
 </html>

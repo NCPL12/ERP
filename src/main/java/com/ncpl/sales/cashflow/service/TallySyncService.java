@@ -114,6 +114,8 @@ public class TallySyncService {
         return tallyLiveService.fetchOutstandingBills();
     }
 
+    public void populatePayableProjects(List<Invoice> invoices) { tallyLiveService.populatePayableProjects(invoices); }
+
     /** Read-only, on-demand voucher lookup used by the invoice details drawer. */
     public TallyLiveService.VoucherDetails fetchLiveVoucherDetails(
             String billNumber, String partyName, LocalDate billDate) throws Exception {
@@ -164,6 +166,8 @@ public class TallySyncService {
                 entity.setInvoiceValue(BigDecimal.valueOf(invoice.getInvoiceValue()));
                 entity.setInvoiceType(InvoiceEntity.InvoiceType.valueOf(invoice.getType().name()));
             }
+            entity.setRetention(invoice.getRetention());
+            entity.setRetentionBalanceOnly(invoice.getRetentionBalanceOnly());
             InvoiceEntity saved = invoiceRepository.save(entity);
             snapshot.add(saved);
             retainedIds.add(saved.getId());
@@ -229,6 +233,8 @@ public class TallySyncService {
     private InvoiceEntity convertToEntity(Invoice invoice) {
         InvoiceEntity entity = new InvoiceEntity();
         entity.setCustomerName(invoice.getCustomerName());
+        entity.setRetention(invoice.getRetention());
+        entity.setRetentionBalanceOnly(invoice.getRetentionBalanceOnly());
         entity.setInvoiceNumber(invoice.getInvoiceNumber());
         entity.setInvoiceDate(invoice.getInvoiceDate());
         entity.setDueDate(invoice.getDueDate());
@@ -244,8 +250,8 @@ public class TallySyncService {
     private boolean validateInvoice(Invoice invoice) {
         return invoice.getInvoiceNumber() != null && !invoice.getInvoiceNumber().trim().isEmpty()
             && invoice.getCustomerName() != null && !invoice.getCustomerName().trim().isEmpty()
-            && invoice.getInvoiceValue() > 0
-            && invoice.getInvoiceDate() != null;
+            && (invoice.getInvoiceValue() > 0 || (invoice.getInvoiceValue() < 0 && Boolean.TRUE.equals(invoice.getRetention()) && Boolean.TRUE.equals(invoice.getRetentionBalanceOnly())) )
+            && (invoice.getInvoiceDate() != null || (Boolean.TRUE.equals(invoice.getRetention()) && Boolean.TRUE.equals(invoice.getRetentionBalanceOnly())));
     }
 
     private TallySyncStatusEntity createSyncStatus(LocalDateTime startTime, int count, String status, String error) {

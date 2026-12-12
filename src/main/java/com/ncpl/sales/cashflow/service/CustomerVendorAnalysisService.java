@@ -2,7 +2,6 @@ package com.ncpl.sales.cashflow.service;
 
 import com.ncpl.sales.cashflow.model.Invoice;
 import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -164,7 +163,7 @@ public class CustomerVendorAnalysisService {
     private List<InvoiceRecord> parseSheet(MultipartFile file, String sheetName) throws IOException {
         List<InvoiceRecord> records = new ArrayList<>();
 
-        try (Workbook workbook = new XSSFWorkbook(file.getInputStream())) {
+        try (java.io.InputStream input = file.getInputStream(); Workbook workbook = WorkbookFactory.create(input)) {
             Sheet sheet = workbook.getSheet(sheetName);
 
             if (sheet == null) {
@@ -190,6 +189,8 @@ public class CustomerVendorAnalysisService {
                     // Skip invalid rows
                 }
             }
+        } catch (org.apache.poi.openxml4j.exceptions.InvalidFormatException e) {
+            throw new IOException("Invalid Excel workbook", e);
         }
 
         return records;
