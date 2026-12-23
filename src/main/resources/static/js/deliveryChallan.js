@@ -119,6 +119,7 @@ $(document).ready(function() {
 				$("#todaysQty"+index).removeClass('border-color');
 				modalOpenFlag=true;
 		}
+		if (!(todaysQty > 0)) designHiddenField.val("[]");
 		checkDesignItems(salesItemId,index,todaysQtyInString);
 		$("#designHeader").text(description);
 		$("#remainingdcqty").text(remainingQty);
@@ -604,6 +605,7 @@ function checkDesignItems(salesItemId,rowIndex,todaysQtyInString){
 			success:function(response){
 				console.log(response);
 					if(response.length==1){
+						$("#todaysQty"+rowIndex).data("itemId", response[0].itemMasterId);
 						designLengthCheckFlag=false;
 						checkStockAvailable(response[0].itemMasterId,clientId,rowIndex);
 						$("#designArrData"+rowIndex).val("[]");
@@ -733,11 +735,12 @@ $(document).on("click","#saveDesign",function(e){
 					$("#todaysDesignQty"+index).addClass('border-color');
 					errorCheckFlag=true;
 					return false;
-			}else if(todaysDesignQty>stockQty){
-					e.preventDefault();	
-					$.error("Entered today's Design Quantity is greater than " + stockQty+ " (available Stock) at row " +row);
-					$("#todaysDesignQty"+index).addClass('border-color');
+			}else if(todaysDesignQty>0 && todaysDesignQty>round2(stockQty-usedQty(itemMasterId, designHiddenField.closest("tr")[0]))){
+					e.preventDefault();
+					var used = usedQty(itemMasterId, designHiddenField.closest("tr")[0]);
+					$("#todaysDesignQty"+index).addClass("border-color");
 					errorCheckFlag=true;
+					$.error("Stock is " + stockQty + ", other rows already use " + used + ". You can enter only " + Math.max(round2(stockQty-used), 0) + " at row " + row);
 					return false;
 			}/*else if(!todaysDesignQtyInString.match(digits)){
 				e.preventDefault();	
@@ -805,8 +808,16 @@ function checkStockAvailable(itemMasterId,clientId,rowIndex){
 					 stockQty=stockQty+value.quantity;
 				});
 				 
+				 stockByItem[itemMasterId] = stockQty;
+
 				 if(designLengthCheckFlag==false){
 					 $("#availableStockQty"+rowIndex).val(stockQty);
+					 var input = $("#todaysQty"+rowIndex);
+					 var left = Math.max(round2(stockQty - usedQty(itemMasterId, input.closest("tr")[0])), 0);
+					 if((parseFloat(input.val()) || 0) > left){
+						 input.val("").addClass("border-color");
+						 $.error("Only " + left + " left in stock for this model at row " + (rowIndex+1));
+					 }
 				 }else{
 					 $("#stockQty"+rowIndex).val(stockQty);
 				 }
@@ -917,6 +928,13 @@ $(document).on('submit', '#deliveryChallanForm', function(e) {
 			
 		}
     });	
+	$.each(stockByItem, function (itemId, stock) {
+		var total = usedQty(itemId, null);
+		if (total > stock) {
+			e.preventDefault();
+			$.error("Item " + itemId + ": total entered " + total + ", stock only " + stock);
+		}
+	});
 	$('input:not(:button,:submit),textarea,select').on("focusout input",function () {
 		$("#saveDeliveryChallan").attr('disabled', false);
 		});
@@ -1074,4 +1092,32 @@ function getClientPOList(clientPoList){
 			}
 			]
 	});  
+}
+
+
+var stockByItem = {};
+
+function round2(n) {
+	return Math.round(n * 100) / 100;
+}
+
+// Quantity of one model already entered in the DC rows (skipRow is not counted)
+function usedQty(itemId, skipRow) {
+	var total = 0;
+	$("#dcTable tbody tr").each(function () {
+		if (this === skipRow) return;
+		var input = $(this).find("input.todaysQty");
+		var qty = parseFloat(input.val()) || 0;
+
+		// popup quantities are counted even if the row quantity is 0, because the server deducts them
+		var designs = JSON.parse($(this).find("input.designArrData").val() || "[]");
+		if (designs.length) {
+			$.each(designs, function (i, d) {
+				if (d.itemId == itemId) total += parseFloat(d.todayQty) || 0;
+			});
+		} else if (qty > 0 && input.data("itemId") == itemId) {
+			total += qty;
+		}
+	});
+	return round2(total);
 }
