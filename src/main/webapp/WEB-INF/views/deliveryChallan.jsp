@@ -64,7 +64,79 @@ var dcObj = ${empty dcObj ? '""' : dcObj};
 #dcTable tr:hover {
     background-color:#8080801c;
 }
+/* header: small font, everything on one line */
+.dc-one-row, .dc-one-row * {
+    font-size: 13px !important;
+    white-space: nowrap;
+}
+.dc-one-row .select2-container {
+    width: 180px !important;
+}
+.dc-one-row #clientName {
+    display: inline-block;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+    vertical-align: bottom;
+}
+/* header: title, icons and fields on the same centre line */
+.dc-one-row > *:not(.select2-hidden-accessible) {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center;
+    gap: 8px;
+}
+.dc-one-row label, .dc-one-row h1, .dc-one-row h2, .dc-one-row h3,
+.dc-one-row h4, .dc-one-row h5, .dc-one-row h6, .dc-one-row p {
+    margin: 0 !important;
+    line-height: 32px;
+}
+.dc-one-row i {
+    font-size: 20px !important;
+    line-height: 1 !important;
+    margin: 0 !important;
+    position: static !important;
+    vertical-align: middle;
+}
+.dc-one-row a, .dc-one-row button {
+    display: inline-flex !important;
+    align-items: center;
+    margin: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    height: 32px;
+}
 </style>
+<script type="text/javascript">
+// long client name: put header items side by side and wrap instead of overlapping
+window.addEventListener('load', function () {
+	setTimeout(function () {
+		var name = document.getElementById('clientName');
+		var po = document.getElementById('clientPoDropdown');
+		if (!name || !po) return;
+		var box = name.parentElement;
+		while (box && !box.contains(po)) box = box.parentElement;
+		if (!box || box === document.body) return;
+		box.style.cssText += ';display:flex;flex-wrap:nowrap;align-items:center;gap:8px;height:auto';
+		box.classList.add('dc-one-row');
+		// title sits slightly lower than the icons: move it up
+		var walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), node;
+		while ((node = walker.nextNode())) {
+			if (node.nodeValue.trim().toUpperCase() === 'DELIVERY CHALLAN') {
+				node.parentElement.style.cssText += ';position:relative;top:-4px';
+				// gap between the title and the list icon
+				node.parentElement.style.setProperty('margin-right', '6px', 'important');
+				break;
+			}
+		}
+		name.addEventListener('mouseenter', function () { name.title = name.textContent; });
+		Array.prototype.forEach.call(box.children, function (c) {
+			if (c.classList.contains('select2-hidden-accessible')) return;
+			c.style.cssText += ';position:static;float:none;margin:0;width:auto;min-width:0;flex:0 1 auto';
+		});
+	}, 300);
+});
+</script>
 </head>
 <body>
 <body class="hold-transition sidebar-mini">
