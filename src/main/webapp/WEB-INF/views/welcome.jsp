@@ -55,9 +55,9 @@ obj = obj.replace(/\&/g, "\"");
  }
  var userName=${userName};
  var role=${role};
- 
+
 /* if ('${salesOrderObj}' != null && '${salesOrderObj}' != "") {
-	
+
 	salesOrderObj= $.parseJSON('${salesOrderObj}');
 }  */
 </script>
@@ -90,8 +90,8 @@ obj = obj.replace(/\&/g, "\"");
   border-width:1px;
   border-color:black;
   padding:3px;
-  color:black; 
-  top:20px; 
+  color:black;
+  top:20px;
   left:20px;
 }
 
@@ -208,13 +208,13 @@ obj = obj.replace(/\&/g, "\"");
 												id="qtyDiv0"></span></td>
 
 										<td width="7%">
-											<form:select class="form-control select2 PositionofTextbox unit" 
+											<form:select class="form-control select2 PositionofTextbox unit"
 				                                id="unit0" name="items[0].unit" path="items[0].unit" style="padding: 0;">
 				                               <option value="">Select Unit:</option>
-								               </form:select> 
+								               </form:select>
 											<span id="unitDiv0"></span>
 										</td>
-										
+
 										<td width="9%">
 											<form:input type="text" step="0.01" id="unitPrice0"
 												name="items[0].unitPrice" path="items[0].unitPrice"
@@ -319,7 +319,7 @@ obj = obj.replace(/\&/g, "\"");
             <!-- <span style="padding-bottom: 5px;"> Project Closure Date : </span> -->
                <input type="text" name="projectClosureDate" id="projectClosureDate" readonly="readonly" class="form-control PositionofTextbox"/>
             </div>
-            
+
               <span style="padding-bottom: 5px;" id="region" class="lbl-biiling-popup"> Region: &nbsp;</span>
                  <select id="regionDropdown" class="form-control select2 select2-hidden-accessible dropdownWidth230">
 					    <option selected value="">Select Region</option>
@@ -335,95 +335,95 @@ obj = obj.replace(/\&/g, "\"");
                 <div class="card" style="padding: 10px; height: 180px;">
                   <span style="padding-bottom: 5px;" class="lbl-biiling-popup"> Billing Address : </span>
                   <select style="width: 100%; padding: 0px;" id="billingClientsDropdown" class="form-control form-control-sm select2">
-                  	<option value="" selected>Select Clients</option>
-                  	</select>
+	<option value="" selected>Select Clients</option>
+	</select>
                  <span style="height: 10px;" class="lbl-biiling-popup"> </span>
                   <select style="width: 100%; padding: 0px;" id="billingAddressDropdown" class="form-control form-control-sm select2">
                   <!-- <option value="" selected>Select Billing Address</option> -->
-                  	</select>
+	</select>
                   <div class="" style="margin-top: 5px; font-size: 14px;" id="billingAddressContent">
-			             
+
 			      </div>
                 </div><!-- /.billing address closed -->
                </div>
-              
+
               <!-- Client Name dropdown Div -->
               <div class="col-lg-6">
               <div class="card" style="padding: 10px; height: 180px;">
-                  <span style="padding-bottom: 5px;" class="lbl-biiling-popup"> Shipping Address : </span> 
+                  <span style="padding-bottom: 5px;" class="lbl-biiling-popup"> Shipping Address : </span>
                   <select style="width: 100%; padding: 0px;" id="clientsDropdown" class="form-control form-control-sm select2">
-                  	<option value="" selected>Select Clients</option>
-                  	</select>
+	<option value="" selected>Select Clients</option>
+	</select>
 			            <!-- /.contents div -->
-                
+
               <!-- /.Client Name dropdown Div closed -->
                 <!-- shipping address div -->
-                
+
                  <span style="height: 10px;" class="lbl-biiling-popup"> </span>
                  <select style="width: 100%; padding: 0px;" id="shippingAddressDropdown" class="form-control form-control-sm select2">
-                  		<option value="" selected>Select Shipping Address</option>
-                  	</select>
-                  	 <div class="" style="margin-top: 5px; font-size: 14px;" id="shippingAddressContent">
-			             
+		<option value="" selected>Select Shipping Address</option>
+	</select>
+	 <div class="" style="margin-top: 5px; font-size: 14px;" id="shippingAddressContent">
+
 			            </div>
-                
+
                 </div> <!-- /.shipping address closed -->
                 </div>
-                
-                
-              </div><!-- /.addresses row closed --> 
+
+
+              </div><!-- /.addresses row closed -->
                <!-- row for terms and conditions -->
               <div class="row" style="padding-top: 40px;">
                  <!-- mode of payment div -->
                 <div class="col-md-3" id="modeOfPayment">
                 <span class="lbl-biiling-popup">  Mode of payment : </span>
                   <select style="width: 100%; padding: 0px;" id="modeOfPaymentDropdown" class="form-control form-control-sm select2">
-                  	
+
                   </select>
                 </div>  <!-- /.mode of payment div closed-->
-                
+
                  <!-- jurisdiction div -->
                 <div class="col-md-2" id="jurisdiction">
                   <span class="lbl-biiling-popup">Jurisdiction : </span>
                   <select style="width: 100%; padding: 0px;" id="jurisdictionDropdown" class="form-control form-control-sm select2">
-                  	
-                  	
+
+
                   </select>
                 </div>  <!-- /.jurisdiction div closed-->
-                
+
                  <!-- freight div -->
                 <div class="col-md-2" id="freight">
-                 <span class="lbl-biiling-popup"> Freight : </span> 
+                 <span class="lbl-biiling-popup"> Freight : </span>
                   <select style="width: 100%; padding: 0px;" id="freightDropdown" class="form-control form-control-sm select2">
-                 
+
                   </select>
                 </div>  <!-- /.freight div closed-->
-                
+
                  <!-- Delivery -->
                 <div class="col-md-2" id="delivery">
-                  <span class="lbl-biiling-popup">Delivery : </span> 
+                  <span class="lbl-biiling-popup">Delivery : </span>
                   <select style="width: 100%; padding: 0px;" id="deliveryDropdown" class="form-control form-control-sm select2">
-                  	
+
                   </select>
                 </div>  <!-- /.Delivery closed-->
-                
+
                  <!-- Warranty -->
                 <div class="col-md-3" id="warranty">
-                 <span class="lbl-biiling-popup"> Warranty : </span> 
+                 <span class="lbl-biiling-popup"> Warranty : </span>
                   <select style="width: 100%; padding: 0px;" id="warrantyDropdown" class="form-control form-control-sm select2">
-                  	
+
                   </select>
                 </div>  <!-- /.Warranty closed-->
-                
-                
+
+
                 </div><!-- /.terms and conditions closed -->
                 <div class="row" style="padding-top: 20px;">
               <!-- Other T & C Name  Div -->
               <div class="col-md-12">
-                  <span class="lbl-biiling-popup">Other T &amp; C :</span> 
+                  <span class="lbl-biiling-popup">Other T &amp; C :</span>
                   <textarea rows="4" id="otherTermsAndCondition" class="form-control">
 
-                  	</textarea>
+	</textarea>
 								<!-- /.contents div -->
 							</div>
 							<!-- /.Other T&C Div closed -->
@@ -440,7 +440,7 @@ obj = obj.replace(/\&/g, "\"");
 				</div>
 			</div>
 		</div>
-		
+
 		<!--Design model starts -->
 		<div class="modal fade" tabindex="-1" role="dialog"
 				id="designModal" >
@@ -451,13 +451,13 @@ obj = obj.replace(/\&/g, "\"");
 							<button type="button" class="close buttonDismiss" data-dismiss="modal"
 								aria-label="Close" style="outline: none;">
 								<span aria-hidden="true" >&times;</span>
-								
+
 							</button>
-							
+
 						</div>
-						<form class="form" id="designForm">	
+						<form class="form" id="designForm">
 						<div class="modal-body no-padding">
-						
+
 						<input type="hidden" id="salesItemId" name="salesItemId"/>
 						 <table class="modalTableBar botHeader"
 									id="designTable">
@@ -482,8 +482,8 @@ obj = obj.replace(/\&/g, "\"");
 								</table>
 						</div>
 							<div class="button-div-style" align="center">
-						
-								<button id="saveDesign" 
+
+								<button id="saveDesign"
 									class="btn btn-primary btn-sm btn-inline">Save</button>
 
 								<button type="button" class="btn btn-primary btn-sm buttonDismiss" data-dismiss="modal">Close</button>
@@ -491,7 +491,7 @@ obj = obj.replace(/\&/g, "\"");
 							</div>
 						</form>
 						<div style="margin: 20px 20px 20px 20px;">
-							
+
 							<table id="designList"
 								class='table table-bordered table-striped dataTable'
 								style="width: 100%">
@@ -500,11 +500,11 @@ obj = obj.replace(/\&/g, "\"");
 
 
 								</div>
-									
+
 					</div>
 					<!-- /.modal-content -->
 				</div>
-				
+
 			</div>
 
 	</body>
