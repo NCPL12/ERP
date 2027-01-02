@@ -88,6 +88,7 @@ import com.ncpl.sales.repository.PurchaseItemRepo;
 import com.ncpl.sales.repository.PurchaseRepo;
 import com.ncpl.sales.repository.SalesItemRepo;
 import com.ncpl.sales.repository.SalesOrderDesignItemsRepo;
+import com.ncpl.sales.repository.SalesOrderDesignRepo;
 import com.ncpl.sales.repository.SalesRepo;
 import com.ncpl.sales.util.DateConverterUtil;
 import java.util.stream.Collectors;
@@ -137,6 +138,8 @@ public class SalesService {
 	DeliveryChallanItemsRepo dcItemRepo;
 	@Autowired
 	SalesOrderDesignItemsRepo designItemRepo;
+	@Autowired
+	SalesOrderDesignRepo salesOrderDesignRepo;
 	@Autowired
 	DeliveryChallanRepo dcRepo;
 	@Autowired
@@ -789,18 +792,31 @@ public class SalesService {
 		return salesItemList;
 	}
 
+	@Transactional
 	public void deleteSalesItemById(String salesItemId) {
-		// Block deletion if any DC items still reference this sales item
+		// A zero-quantity DC row does not count as a delivery. PO and GRN history,
+		// and any positive DC quantity, keep the SO line protected.
 		List<DeliveryChallanItems> referencingDcItems = dcItemRepo.getDcItemListBySalesItemId(salesItemId);
-		if (!referencingDcItems.isEmpty()) {
-			String dcIds = referencingDcItems.stream()
+		List<DeliveryChallanItems> deliveredDcItems = referencingDcItems.stream()
+				.filter(item -> item.getTodaysQty() > 0)
+				.collect(Collectors.toList());
+		List<PurchaseItem> referencingPoItems = purchaseItemService.getPurchaseItemsBySalesItemId(salesItemId);
+		List<String> poItemIds = referencingPoItems.stream()
+				.map(item -> Integer.toString(item.getPurchase_item_id()))
+				.collect(Collectors.toList());
+		List<GrnItems> referencingGrnItems = poItemIds.isEmpty()
+				? Collections.emptyList() : grnItemRepo.findByDescriptionIn(poItemIds);
+		if (!deliveredDcItems.isEmpty() || !referencingPoItems.isEmpty() || !referencingGrnItems.isEmpty()) {
+			String dcIds = deliveredDcItems.stream()
 					.filter(d -> d.getDeliveryChallan() != null)
 					.map(d -> String.valueOf(d.getDeliveryChallan().getDcId()))
 					.distinct()
 					.collect(Collectors.joining(", "));
-			throw new RuntimeException(
-					"Cannot delete Sales Item " + salesItemId +
-					" — it is referenced by " + referencingDcItems.size() + " DC item(s). DC IDs: " + dcIds);
+			List<String> documents = new ArrayList<>();
+			if (!referencingPoItems.isEmpty()) documents.add(referencingPoItems.size() + " PO item(s)");
+			if (!referencingGrnItems.isEmpty()) documents.add(referencingGrnItems.size() + " GRN item(s)");
+			if (!deliveredDcItems.isEmpty()) documents.add(deliveredDcItems.size() + " positive-quantity DC item(s) (DC IDs: " + dcIds + ")");
+			throw new RuntimeException("Cannot delete Sales Item " + salesItemId + " because it is referenced by " + String.join(", ", documents));
 		}
 
 		Optional<SalesItem> salesItem = salesItemrepo.findById(salesItemId);
@@ -811,6 +827,7 @@ public class SalesService {
 			salesOrderId = si.getSalesOrder() != null ? si.getSalesOrder().getId() : "UNKNOWN_SO";
 			oldSnapshot = auditService.toAuditMap(si);
 		}
+		salesOrderDesignRepo.deleteAll(soDesignService.findSalesOrderDesignBysalesItemId(salesItemId));
 		salesItemrepo.deleteById(salesItemId);
 		if (oldSnapshot != null) {
 			try {

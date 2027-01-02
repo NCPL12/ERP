@@ -966,64 +966,33 @@ function designTable2Json(){
 
 	//ajax call to get all the design item list
 	function getDesignList(salesItemId,salesItemIdTd){
-		$.ajax({
-			method :'GET',
-			url:api.DESIGN_LIST + "?salesItemId=" + salesItemId,
-			success:function(response){
-				console.log(response);
-				if(response.length>0){
-					$.error("design is mapped");
-					return false;
-				}else{
-					bootbox.confirm({
-						message: "Do you want to delete?",
-						buttons: {
-							cancel: {
-								label: 'Cancel'
-							},
-							confirm: {
-								label: 'Confirm'
-							}
-						},
-						callback: function (result) {
-							if(result){
-								deleteSalesItemById(salesItemId);
-								$(salesItemIdTd).closest("tr").remove();
-								adjustIndex();
-								recalculateTotals();
-							}
-						}
+		bootbox.confirm({
+			message: "Do you want to delete?",
+			buttons: { cancel: { label: 'Cancel' }, confirm: { label: 'Confirm' } },
+			callback: function (result) {
+				if (result) {
+					deleteSalesItemById(salesItemId, function () {
+						$(salesItemIdTd).closest("tr").remove();
+						adjustIndex();
+						recalculateTotals();
 					});
 				}
-
-			},
-			complete:function(resp){
-				if(resp.status==500){
-					$.error("Error occurred with error code : " + resp.responseJSON["errorCode"] + " and error message : "+ resp.responseJSON["errorMessage"])
-				}
-			},
-			error : function(e) {
-				console.log(e);
 			}
-		})
+		});
 	}
 
 
-	function deleteSalesItemById(salesItemId){
+	function deleteSalesItemById(salesItemId, onSuccess){
 		$.ajax({
 			type : "POST",
 			url : api.DELETE_SALESITEM +"?salesItemId="+salesItemId,
 			success : function(response) {
 				$.success("SalesItem Deleted");
+				if (onSuccess) onSuccess();
 				$("#salesTable").trigger("click");
 			},
-			complete:function(resp){
-				if(resp.status==500){
-					$.error("Error occurred with error code : " + resp.responseJSON["errorCode"] + " and error message : "+ resp.responseJSON["errorMessage"])
-				}
-			},
 			error : function(e) {
-				console.log(e);
+				$.error(e.responseText || "Could not delete this sales item.");
 			}
 		});
 	}

@@ -598,16 +598,13 @@ function getSalesItemsbySalesItemId(salesItemId,e,index){
 })*/
 function checkDesignItems(salesItemId,rowIndex,todaysQtyInString){
 	var clientId=$("#clientId").val();
+	$("#designArrData"+rowIndex).val("");
 		$.ajax({
 			method :'GET',
 			url:api.SO_DESIGNITEM_LIST + "?salesItemId=" + salesItemId,
 			success:function(response){
 				console.log(response);
-					if(response.length==1){
-						designLengthCheckFlag=false;
-						checkStockAvailable(response[0].itemMasterId,clientId,rowIndex);
-						$("#designArrData"+rowIndex).val("[]");
-					}else if(response.length>1){
+					if(response.length>=1){
 						designLengthCheckFlag=true;
 						$("#designTable tbody").empty();
 						$.each(response,function(index,value){
@@ -624,7 +621,9 @@ function checkDesignItems(salesItemId,rowIndex,todaysQtyInString){
 							$("#designTable tbody").append(designItems);
 						});
 					}else{
+						designLengthCheckFlag=false;
 						errorFlag=true;
+						$.error("No design found for this item");
 					}
 				
 			},  
